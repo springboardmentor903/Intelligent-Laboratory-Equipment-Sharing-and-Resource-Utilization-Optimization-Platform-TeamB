@@ -12122,3 +12122,827 @@ textarea.form-control {
     font-size: 22px;
   }
 }
+
+/* =====================================================
+   INTER-INSTITUTION SHARING & COLLABORATION PAGES
+   ===================================================== */
+
+.sharing-page,
+.sharing-requests-page,
+.sharing-agreements-page,
+.sharing-management-page,
+.external-booking-page {
+  padding: 24px;
+  width: 100%;
+  color: #1e293b;
+}
+
+.sharing-page-header,
+.sharing-management-header,
+.external-booking-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.sharing-page-header h1,
+.sharing-management-header h1,
+.external-booking-header h1 {
+  font-size: 26px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 4px 0 6px;
+}
+
+.sharing-page-header p,
+.sharing-management-header p,
+.external-booking-header p {
+  color: #64748b;
+  margin: 0;
+  font-size: 14px;
+}
+
+.sharing-eyebrow,
+.sharing-management-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #2563eb;
+  margin-bottom: 4px;
+}
+
+.sharing-header-stat,
+.sharing-management-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.sharing-header-stat strong,
+.sharing-management-stat strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.sharing-header-stat small,
+.sharing-management-stat small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.sharing-stat-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sharing-stats-grid,
+.sharing-management-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.sharing-stat-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.sharing-stat-card span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.sharing-stat-card h2 {
+  font-size: 26px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 8px 0 4px;
+}
+
+.sharing-stat-card small {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.sharing-workflow-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.sharing-workflow-panel h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 14px;
+}
+
+.sharing-workflow-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sharing-workflow-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  flex: 1;
+  min-width: 170px;
+}
+
+.sharing-workflow-step > span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sharing-workflow-step strong {
+  display: block;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.sharing-workflow-step small {
+  display: block;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.sharing-workflow-arrow {
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.sharing-filter-panel,
+.external-booking-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.sharing-filter-panel input,
+.sharing-filter-panel select,
+.external-booking-search input {
+  padding: 10px 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+  outline: none;
+}
+
+.sharing-filter-panel input,
+.external-booking-search input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.sharing-filter-panel input:focus,
+.sharing-filter-panel select:focus,
+.external-booking-search input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.sharing-search-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 220px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.sharing-filter-panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.sharing-equipment-grid,
+.sharing-management-grid,
+.external-booking-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.sharing-equipment-card,
+.sharing-management-card,
+.external-booking-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sharing-equipment-card:hover,
+.sharing-management-card:hover,
+.external-booking-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(15, 23, 42, 0.07);
+}
+
+.sharing-card-topline,
+.sharing-management-card-top,
+.external-booking-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sharing-category-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sharing-equipment-symbol {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+}
+
+.sharing-equipment-card h2,
+.sharing-equipment-card h3,
+.sharing-management-card h3,
+.external-booking-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.sharing-institution-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2563eb;
+  margin: 0;
+}
+
+.sharing-asset-tag,
+.sharing-equipment-id {
+  font-size: 12px;
+  color: #64748b;
+  margin: 0;
+}
+
+.sharing-equipment-description,
+.sharing-unlisted-description,
+.external-booking-description {
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.sharing-card-facts,
+.sharing-listing-summary,
+.sharing-equipment-details,
+.external-booking-details {
+  display: grid;
+  gap: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.sharing-card-facts p,
+.sharing-listing-summary p,
+.sharing-equipment-details p,
+.external-booking-details p {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sharing-terms {
+  font-size: 12.5px;
+  color: #475569;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin: 0;
+}
+
+.sharing-request-state {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.sharing-agreement-state {
+  font-size: 13px;
+  font-weight: 600;
+  color: #15803d;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.sharing-table-container {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  overflow-x: auto;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.sharing-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+}
+
+.sharing-table th {
+  text-align: left;
+  padding: 13px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.sharing-table td {
+  padding: 14px 16px;
+  font-size: 13.5px;
+  color: #1e293b;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.sharing-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.sharing-table td small {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.sharing-status,
+.sharing-listing-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sharing-status.is-active,
+.sharing-status.active,
+.sharing-status.approved,
+.sharing-listing-status.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.sharing-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sharing-status.forwarded {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.sharing-status.is-inactive,
+.sharing-status.inactive,
+.sharing-status.rejected,
+.sharing-status.revoked,
+.sharing-listing-status.inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sharing-status.expired,
+.sharing-status.withdrawn,
+.sharing-listing-status.unlisted {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.sharing-primary-btn,
+.sharing-primary-button,
+.sharing-approve-btn {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.15s ease;
+}
+
+.sharing-primary-btn:hover,
+.sharing-primary-button:hover,
+.sharing-approve-btn:hover {
+  background: #1d4ed8;
+}
+
+.sharing-primary-btn:disabled,
+.sharing-primary-button:disabled,
+.sharing-approve-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sharing-card-action {
+  margin-top: auto;
+  width: 100%;
+}
+
+.sharing-secondary-btn,
+.sharing-secondary-button,
+.sharing-reset-button,
+.sharing-refresh-btn,
+.sharing-view-btn {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sharing-secondary-btn:hover,
+.sharing-secondary-button:hover,
+.sharing-reset-button:hover,
+.sharing-refresh-btn:hover,
+.sharing-view-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.sharing-cancel-btn,
+.sharing-revoke-btn {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sharing-cancel-btn:hover,
+.sharing-revoke-btn:hover {
+  background: #fecaca;
+}
+
+.sharing-action-buttons,
+.sharing-management-card-actions,
+.sharing-modal-actions,
+.sharing-management-modal-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.sharing-no-action {
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.sharing-state-card,
+.sharing-empty-state,
+.sharing-management-empty {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 40px 24px;
+  text-align: center;
+  color: #64748b;
+}
+
+.sharing-empty-icon,
+.sharing-management-empty-icon {
+  font-size: 30px;
+  margin-bottom: 10px;
+  color: #94a3b8;
+}
+
+.sharing-empty-state h3,
+.sharing-management-empty h3 {
+  color: #0f172a;
+  margin: 0 0 6px;
+}
+
+.sharing-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+}
+
+.sharing-success {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+}
+
+.sharing-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.sharing-modal-backdrop,
+.sharing-modal-overlay,
+.sharing-management-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.sharing-request-modal,
+.sharing-modal,
+.sharing-review-modal,
+.sharing-revoke-modal,
+.sharing-management-modal {
+  position: relative;
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.2);
+}
+
+.sharing-modal-header,
+.sharing-management-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sharing-modal-header h2,
+.sharing-management-modal-header h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  color: #0f172a;
+}
+
+.sharing-modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sharing-modal-equipment {
+  color: #475569;
+  font-size: 13.5px;
+  margin: 4px 0 14px;
+}
+
+.sharing-date-fields,
+.sharing-form-grid,
+.sharing-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sharing-request-modal form,
+.sharing-management-modal form {
+  display: grid;
+  gap: 12px;
+}
+
+.sharing-request-modal label,
+.sharing-form-field,
+.sharing-terms-field,
+.sharing-review-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.sharing-request-modal input,
+.sharing-request-modal textarea,
+.sharing-form-field input,
+.sharing-terms-field textarea,
+.sharing-review-modal textarea,
+.sharing-revoke-modal textarea {
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #0f172a;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sharing-modal-note,
+.sharing-review-summary,
+.sharing-revocation-info,
+.external-schedule-info {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: #475569;
+  margin-bottom: 12px;
+}
+
+.sharing-grants-heading,
+.sharing-management-section-heading {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 18px 0 10px;
+}
+
+.sharing-grants-list {
+  display: grid;
+  gap: 8px;
+}
+
+.sharing-grant-item,
+.external-occupied-slot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.sharing-active-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.sharing-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #cbd5e1;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  margin-right: 8px;
+  animation: billing-spin 0.9s linear infinite;
+}
+
+@media (max-width: 768px) {
+  .sharing-page,
+  .sharing-requests-page,
+  .sharing-agreements-page,
+  .sharing-management-page,
+  .external-booking-page {
+    padding: 14px;
+  }
+
+  .sharing-workflow-arrow {
+    display: none;
+  }
+}

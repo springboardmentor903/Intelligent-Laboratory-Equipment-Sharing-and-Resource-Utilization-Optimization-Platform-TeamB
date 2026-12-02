@@ -857,22 +857,6 @@ function DashboardLayout() {
                       <span className="nav-text">Sharing Contracts</span>
                     </NavLink>
 
-                    {(isInstitutionAdmin || isDepartmentHead || isLabManager) && (
-                        <NavLink
-                            to="/dashboard/sharing/analytics"
-                            className={({ isActive }) =>
-                                `sidebar-nav-item ${isActive ? "active" : ""}`
-                            }
-                            onClick={() => setMobileOpen(false)}
-                            title="Inter-Institution Sharing Analytics"
-                        >
-                      <span className="nav-icon" aria-hidden="true">
-                        <FiTrendingUp size={17} />
-                      </span>
-                          <span className="nav-text">Sharing Analytics</span>
-                        </NavLink>
-                    )}
-
                     <p className="sidebar-section-label">OPERATIONS</p>
                     {/* Calibration */}
                     {!isStudent && (
