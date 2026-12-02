@@ -51,11 +51,15 @@ function StudentBookingPage() {
   const [recurrenceType, setRecurrenceType] = useState("WEEKLY");
   const [occurrences, setOccurrences] = useState(4);
   const [recurringResult, setRecurringResult] = useState(null);
+  const [recurringPreview, setRecurringPreview] = useState(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
 
-  // Milestone 2 - T4: Slot Recommendation state
+  // Milestone 2 - T4: Slot Recommendation & 3-rule Suggestions state
   const [recommendations, setRecommendations] = useState([]);
   const [loadingRecs, setLoadingRecs] = useState(false);
   const [showRecs, setShowRecs] = useState(false);
+  const [suggestions, setSuggestions] = useState(null);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   // Milestone 2 - T4: Waitlist fallback state
   const [showWaitlistOption, setShowWaitlistOption] = useState(false);
@@ -74,6 +78,43 @@ function StudentBookingPage() {
       })
       .finally(() => setLoadingEquipment(false));
   }, [id]);
+
+  // Live preview for recurring series
+  useEffect(() => {
+    if (!isRecurring || !startDate || !startTime || !endDate || !endTime) {
+      setRecurringPreview(null);
+      return;
+    }
+    const start = new Date(`${startDate}T${startTime}:00`);
+    const end = new Date(`${endDate}T${endTime}:00`);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start || start <= new Date()) {
+      setRecurringPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingPreview(true);
+    api
+      .post("/api/bookings/recurring/preview", {
+        equipmentId: Number(id),
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+        purpose: purpose.trim() || "Recurring session preview",
+        recurrenceType,
+        occurrences: Number(occurrences),
+      })
+      .then((res) => {
+        if (!cancelled) setRecurringPreview(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setRecurringPreview(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPreview(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isRecurring, startDate, startTime, endDate, endTime, recurrenceType, occurrences]);
 
   function toISOInstant(date, time) {
     if (!date || !time) return null;
@@ -213,13 +254,27 @@ function StudentBookingPage() {
       const errorStr = typeof msg === "string" ? msg : "Booking failed.";
       setFormError(errorStr);
 
-      // Offer waitlist if conflict occurred
+      // Offer waitlist & 3-rule suggestions if conflict occurred
       if (
         err?.response?.status === 409 ||
         errorStr.toLowerCase().includes("overlap") ||
-        errorStr.toLowerCase().includes("conflict")
+        errorStr.toLowerCase().includes("conflict") ||
+        errorStr.toLowerCase().includes("held") ||
+        errorStr.toLowerCase().includes("reserved")
       ) {
         setShowWaitlistOption(true);
+        setLoadingSuggestions(true);
+        api
+          .get("/api/bookings/suggestions", {
+            params: {
+              equipmentId: Number(id),
+              startTime: toISOInstant(startDate, startTime),
+              endTime: toISOInstant(endDate, endTime),
+            },
+          })
+          .then((sRes) => setSuggestions(sRes.data))
+          .catch(() => setSuggestions(null))
+          .finally(() => setLoadingSuggestions(false));
       }
     } finally {
       setSubmitting(false);
@@ -534,6 +589,36 @@ function StudentBookingPage() {
                       <option value="12">12 sessions</option>
                     </select>
                   </div>
+
+                  {/* Live Recurring Preview (M2 T10) */}
+                  {loadingPreview && (
+                    <p style={{ fontSize: "0.85rem", color: "#4b5563", marginTop: "8px" }}>
+                      Checking occurrence availability...
+                    </p>
+                  )}
+                  {!loadingPreview && recurringPreview && (
+                    <div style={{ marginTop: "10px", padding: "10px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+                      <div style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "6px" }}>
+                        Occurrence Preview ({recurringPreview.timeZone || "Asia/Kolkata"}):{" "}
+                        <span style={{ color: "#16a34a" }}>{recurringPreview.availableCount} available</span>
+                        {recurringPreview.conflictCount > 0 && (
+                          <span style={{ color: "#dc2626", marginLeft: "8px" }}>
+                            {recurringPreview.conflictCount} conflict(s)
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "150px", overflowY: "auto" }}>
+                        {(recurringPreview.occurrences || []).map((occ) => (
+                          <div key={occ.occurrenceIndex} style={{ fontSize: "0.8rem", display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 8px", borderRadius: "6px", background: occ.available ? "#f0fdf4" : "#fef2f2", color: occ.available ? "#166534" : "#991b1b" }}>
+                            <span>
+                              #{occ.occurrenceIndex}: {new Date(occ.startTime).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" })} {toISTTime(occ.startTime)} - {toISTTime(occ.endTime)}
+                            </span>
+                            <span>{occ.available ? "Available" : (occ.conflictReason || "Conflict")}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -564,26 +649,102 @@ function StudentBookingPage() {
               </div>
             )}
 
-            {/* Waitlist Call-to-action when conflict occurs */}
+            {/* Waitlist Call-to-action & 3-Rule Suggestions when conflict occurs */}
             {showWaitlistOption && (
-              <div className="booking-waitlist-callout">
-                <div className="booking-waitlist-info">
-                  <strong style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                    <FiClock size={16} color="#b45309" /> High-Demand Time Slot!
-                  </strong>
-                  <p>
-                    This time slot is already reserved by another session. You can join the equipment waitlist to be automatically promoted if the slot is cancelled or freed.
-                  </p>
+              <>
+                <div className="booking-waitlist-callout">
+                  <div className="booking-waitlist-info">
+                    <strong style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <FiClock size={16} color="#b45309" /> High-Demand Time Slot!
+                    </strong>
+                    <p>
+                      This time slot is already reserved by another session. You can join the equipment waitlist to receive an offer if the slot is cancelled or freed.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="booking-join-waitlist-btn"
+                    onClick={handleJoinWaitlist}
+                    disabled={joiningWaitlist}
+                  >
+                    {joiningWaitlist ? "Joining Waitlist…" : "Join Waitlist for this Slot"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="booking-join-waitlist-btn"
-                  onClick={handleJoinWaitlist}
-                  disabled={joiningWaitlist}
-                >
-                  {joiningWaitlist ? "Joining Waitlist…" : "Join Waitlist for this Slot"}
-                </button>
-              </div>
+
+                {(loadingSuggestions || suggestions) && (
+                  <div style={{ marginTop: "12px", padding: "14px", background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "10px" }}>
+                    <strong style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "10px", fontSize: "0.95rem" }}>
+                      <FiZap size={16} color="#2563eb" /> Smart Booking Suggestions
+                    </strong>
+                    {loadingSuggestions ? (
+                      <p style={{ fontSize: "0.85rem", color: "#64748b" }}>Loading alternative slots and equipment...</p>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                        {suggestions?.sameEquipmentSlots?.length > 0 && (
+                          <div>
+                            <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                              1. Other available time slots on {equipment?.name}
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                              {suggestions.sameEquipmentSlots.map((s, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  className="booking-rec-chip"
+                                  style={{ padding: "6px 10px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid #93c5fd", background: "#eff6ff", cursor: "pointer" }}
+                                  onClick={() => applyRecommendedSlot(s)}
+                                >
+                                  {new Date(s.startTime).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" })} · {toISTTime(s.startTime)} – {toISTTime(s.endTime)}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {suggestions?.alternativeEquipment?.length > 0 && (
+                          <div>
+                            <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                              2. Same time slot on other {equipment?.category} equipment
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                              {suggestions.alternativeEquipment.map((alt) => (
+                                <button
+                                  key={alt.equipmentId}
+                                  type="button"
+                                  style={{ padding: "6px 10px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid #86efac", background: "#f0fdf4", cursor: "pointer" }}
+                                  onClick={() => navigate(`/dashboard/student/book/${alt.equipmentId}`)}
+                                >
+                                  {alt.equipmentName} ({alt.assetTag})
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {suggestions?.quietSlots?.length > 0 && (
+                          <div>
+                            <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#334155", marginBottom: "6px" }}>
+                              3. Quiet / Off-peak time slots
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                              {suggestions.quietSlots.map((q, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  style={{ padding: "6px 10px", fontSize: "0.8rem", borderRadius: "6px", border: "1px solid #c4b5fd", background: "#f5f3ff", cursor: "pointer" }}
+                                  onClick={() => applyRecommendedSlot(q)}
+                                >
+                                  {new Date(q.startTime).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" })} · {toISTTime(q.startTime)} – {toISTTime(q.endTime)} (Usually Quiet)
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
 
             {/* Recurring partial results */}

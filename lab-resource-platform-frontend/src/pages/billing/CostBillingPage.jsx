@@ -14,6 +14,16 @@ import {
 } from "react-icons/fi";
 import api from "../../services/api";
 import InvoiceManagement from "./InvoiceManagement";
+import {
+    ResponsiveContainer,
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    Legend,
+} from "recharts";
 
 const money = (value) =>
     new Intl.NumberFormat("en-IN", {
@@ -447,6 +457,25 @@ export default function CostBillingPage() {
                                     </div>
                                     <FiBarChart2 className="billing-heading-icon" />
                                 </div>
+
+                                {(equipmentData?.items || []).length > 0 && (
+                                    <div style={{ width: "100%", height: 260, marginBottom: "1rem" }}>
+                                        <ResponsiveContainer width="100%" height="100%">
+                                            <BarChart
+                                                data={(equipmentData.items || []).slice(0, 8)}
+                                                margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
+                                            >
+                                                <CartesianGrid strokeDasharray="3 3" />
+                                                <XAxis dataKey="equipmentName" tick={{ fontSize: 12 }} />
+                                                <YAxis />
+                                                <Tooltip />
+                                                <Legend />
+                                                <Bar dataKey="totalUsageCost" name="Usage Cost (₹)" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                                                <Bar dataKey="maintenanceCost" name="Maintenance Cost (₹)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                )}
 
                                 <div className="billing-cost-summary">
                                     <div>

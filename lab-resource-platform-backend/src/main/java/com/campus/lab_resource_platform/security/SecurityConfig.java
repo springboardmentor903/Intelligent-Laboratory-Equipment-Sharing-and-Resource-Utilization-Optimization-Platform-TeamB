@@ -231,6 +231,14 @@ public class SecurityConfig {
                         )
 
                         // Billing, Charges, Budgets and Invoices (T3/T4)
+                        .requestMatchers(HttpMethod.GET, "/api/billing/charges/my")
+                        .hasAnyRole(
+                                "RESEARCHER_STUDENT",
+                                "LAB_TECHNICIAN",
+                                "LAB_MANAGER",
+                                "DEPARTMENT_HEAD",
+                                "INSTITUTION_ADMINISTRATOR"
+                        )
                         .requestMatchers("/api/billing/**")
                         .hasAnyRole(
                                 "LAB_MANAGER",

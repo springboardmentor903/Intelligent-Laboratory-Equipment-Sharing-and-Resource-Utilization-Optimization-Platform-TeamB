@@ -189,6 +189,37 @@ export default function StaffBookingsPage() {
     }
   }
 
+  async function handleApproveSeries(b) {
+    if (!b.recurrenceGroupId) return;
+    if (!window.confirm(`Approve all pending future sessions in this recurring series?`)) return;
+    setUpdatingId(b.id);
+    try {
+      const res = await api.post(`/api/bookings/series/${b.recurrenceGroupId}/approve`);
+      toast.success(`Series approved (${res.data?.approvedCount || 0} confirmed, ${res.data?.skippedCount || 0} skipped).`);
+      loadBookings();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to approve series.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function handleRejectSeries(b) {
+    if (!b.recurrenceGroupId) return;
+    const reason = window.prompt("Enter mandatory rejection reason for the recurring series:", "Lab schedule conflict");
+    if (!reason || !reason.trim()) return;
+    setUpdatingId(b.id);
+    try {
+      const res = await api.post(`/api/bookings/series/${b.recurrenceGroupId}/reject`, { reason: reason.trim() });
+      toast.success(`Series rejected (${res.data?.rejectedCount || 0} rejected).`);
+      loadBookings();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to reject series.");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   // Waitlist Promotion
   async function handlePromoteWaitlist(w) {
     if (!window.confirm(`Promote waitlist candidate #${w.id} ("${w.userName}") to a confirmed booking?`)) {
@@ -615,7 +646,7 @@ export default function StaffBookingsPage() {
                       <td>
                         {/* Approval / Rejection Workflow for Pending Requests */}
                         {isPending ? (
-                          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                          <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                             <button
                               type="button"
                               className="staff-approve-btn"
@@ -637,6 +668,31 @@ export default function StaffBookingsPage() {
                             >
                               <FiX size={14} /> Reject
                             </button>
+
+                            {b.isRecurring && b.recurrenceGroupId && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="staff-approve-btn"
+                                  disabled={isUpdating}
+                                  onClick={() => handleApproveSeries(b)}
+                                  title="Approve entire recurring series"
+                                  style={{ fontSize: "0.75rem" }}
+                                >
+                                  Approve Series
+                                </button>
+                                <button
+                                  type="button"
+                                  className="staff-reject-btn"
+                                  disabled={isUpdating}
+                                  onClick={() => handleRejectSeries(b)}
+                                  title="Reject entire recurring series"
+                                  style={{ fontSize: "0.75rem" }}
+                                >
+                                  Reject Series
+                                </button>
+                              </>
+                            )}
                           </div>
                         ) : (
                           <div className="booking-status-inline-container">

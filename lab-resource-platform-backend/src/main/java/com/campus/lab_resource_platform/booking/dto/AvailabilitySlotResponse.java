@@ -15,4 +15,5 @@ public class AvailabilitySlotResponse {
     private Instant startTime;
     private Instant endTime;
     private BookingStatus status;
+    private String slotType; // BOOKING or HELD
 }

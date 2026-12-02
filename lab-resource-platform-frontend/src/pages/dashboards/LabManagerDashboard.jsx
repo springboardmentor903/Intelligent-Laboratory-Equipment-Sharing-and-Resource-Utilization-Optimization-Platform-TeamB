@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import DashboardHeader from "../../components/dashboard/DashboardHeader";
@@ -163,13 +172,23 @@ export default function LabManagerDashboard() {
                   ].map(([label, value]) => <div key={label} style={{ background: "var(--surface-subtle)", borderRadius: "10px", padding: "13px" }}><div style={{ color: "var(--text-muted)", fontSize: "12px" }}>{label}</div><strong style={{ fontSize: "21px" }}>{value}</strong></div>)}
                 </div>
                 <div style={{ marginTop: "14px" }}>
-                  <strong style={{ fontSize: "13px" }}>Equipment utilization</strong>
-                  {(departmentInsights.equipmentWiseUtilization || []).slice(0, 6).map((eq) => (
-                      <div key={eq.equipmentId} style={{ marginTop: "10px" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}><span>{eq.equipmentName}</span><strong>{Number(eq.utilizationRate || 0).toFixed(1)}%</strong></div>
-                        <div style={{ height: "7px", borderRadius: "10px", background: "var(--surface-subtle)", overflow: "hidden" }}><div style={{ width: `${Math.min(100, Math.max(0, Number(eq.utilizationRate || 0)))}%`, height: "100%", background: "var(--brand-primary)" }} /></div>
-                      </div>
-                  ))}
+                  <strong style={{ fontSize: "13px" }}>Equipment utilization (%)</strong>
+                  {(departmentInsights.equipmentWiseUtilization || []).length > 0 && (
+                    <div style={{ width: "100%", height: 180, marginTop: "8px" }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={(departmentInsights.equipmentWiseUtilization || []).slice(0, 6)}
+                          margin={{ top: 6, right: 10, left: -20, bottom: 8 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="equipmentName" tick={{ fontSize: 10 }} />
+                          <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
+                          <Tooltip />
+                          <Bar dataKey="utilizationRate" name="Utilization (%)" fill="#2563eb" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
               </DashboardSection>
               <DashboardSection title="High-demand & maintenance alerts" subtitle="Equipment requiring attention" icon={FiShield}>

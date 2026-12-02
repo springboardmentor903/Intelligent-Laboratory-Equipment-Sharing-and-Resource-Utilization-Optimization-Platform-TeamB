@@ -55,6 +55,7 @@ import CalibrationDashboard from "./pages/calibration/CalibrationDashboard";
 import CalibrationRecords from "./pages/calibration/CalibrationRecords";
 import TechnicianTasks from "./pages/calibration/TechnicianTasks";
 import CostBillingPage from "./pages/billing/CostBillingPage";
+import MyChargesPage from "./pages/billing/MyChargesPage";
 
 import "./App.css";
 import "./components/dashboard/Dashboard.css";
@@ -385,14 +386,29 @@ function AppRoutes() {
                   <ProtectedRoute
                       allowedRoles={[
                           "LAB_MANAGER",
-                          "LAB_TECHNICIAN",
-
                           "DEPARTMENT_HEAD",
                           "INSTITUTION_ADMINISTRATOR",
                           "SYSTEM_ADMINISTRATOR",
                       ]}
                   >
                       <CostBillingPage />
+                  </ProtectedRoute>
+              }
+          />
+          <Route
+              path="my-charges"
+              element={
+                  <ProtectedRoute
+                      allowedRoles={[
+                          "RESEARCHER_STUDENT",
+                          "LAB_TECHNICIAN",
+                          "LAB_MANAGER",
+                          "DEPARTMENT_HEAD",
+                          "INSTITUTION_ADMINISTRATOR",
+                          "SYSTEM_ADMINISTRATOR",
+                      ]}
+                  >
+                      <MyChargesPage />
                   </ProtectedRoute>
               }
           />
@@ -453,9 +469,9 @@ function AppRoutes() {
           }
         />
 
-        {/* Cross-Institution Equipment Sharing & External Booking - Requesting strictly for Department Head */}
+        {/* Cross-Institution Equipment Sharing & External Booking (legacy aliases) */}
         <Route
-          path="sharing/discovery"
+          path="sharing/cross-institution"
           element={
             <ProtectedRoute
               allowedRoles={[
@@ -468,7 +484,7 @@ function AppRoutes() {
           }
         />
         <Route
-          path="sharing/agreements"
+          path="sharing/contracts-overview"
           element={
             <ProtectedRoute
               allowedRoles={[

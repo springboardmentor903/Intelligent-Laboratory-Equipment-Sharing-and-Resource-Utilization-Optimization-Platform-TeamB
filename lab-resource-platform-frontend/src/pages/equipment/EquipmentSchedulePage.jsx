@@ -199,14 +199,14 @@ export default function EquipmentSchedulePage() {
       const detailed = detailedBookings.find((d) => d.id === b.id || (d.startTime === b.startTime && d.endTime === b.endTime));
 
       timelineItems.push({
-        type: "booked",
+        type: b.slotType === "HELD" ? "held" : "booked",
         id: b.id,
-        status: b.status || "CONFIRMED",
+        status: b.slotType === "HELD" ? "HELD" : (b.status || "CONFIRMED"),
         startTime: bStart,
         endTime: bEnd,
-        userName: detailed?.userName || b.userName || "Reserved Session",
-        userEmail: detailed?.userEmail || b.userEmail || "",
-        purpose: detailed?.purpose || b.purpose || "Laboratory experiment & measurement",
+        userName: b.slotType === "HELD" ? "Reserved for Waitlist" : (detailed?.userName || b.userName || "Reserved Session"),
+        userEmail: b.slotType === "HELD" ? "" : (detailed?.userEmail || b.userEmail || ""),
+        purpose: b.slotType === "HELD" ? "Held for active waitlist offer" : (detailed?.purpose || b.purpose || "Laboratory experiment & measurement"),
       });
     }
 
@@ -441,15 +441,17 @@ export default function EquipmentSchedulePage() {
                     );
                   }
 
-                  // Booked Slot Card
+                  // Booked or Held Slot Card
                   const startStr = formatISTTime(item.startTime);
                   const endStr = formatISTTime(item.endTime);
+                  const isHeld = item.type === "held" || item.status === "HELD";
                   const isConfirmed = item.status === "CONFIRMED";
 
                   return (
                     <div
                       key={idx}
-                      className={`eq-sched-slot-card booked-slot ${isConfirmed ? "confirmed" : "pending"}`}
+                      className={`eq-sched-slot-card booked-slot ${isHeld ? "pending" : isConfirmed ? "confirmed" : "pending"}`}
+                      style={isHeld ? { borderColor: "#a855f7", background: "#faf5ff" } : {}}
                     >
                       <div className="eq-sched-time-indicator">
                         <span className="eq-sched-hour-tag">{startStr}</span>
@@ -460,8 +462,11 @@ export default function EquipmentSchedulePage() {
                             <FiUser size={14} style={{ marginRight: 5, verticalAlign: "middle" }} />
                             {item.userName}
                           </div>
-                          <span className={`eq-sched-status-badge ${isConfirmed ? "confirmed" : "pending"}`}>
-                            {isConfirmed ? "Confirmed" : "Pending approval"}
+                          <span
+                            className={`eq-sched-status-badge ${isHeld ? "pending" : isConfirmed ? "confirmed" : "pending"}`}
+                            style={isHeld ? { background: "#f3e8ff", color: "#6b21a8" } : {}}
+                          >
+                            {isHeld ? "HELD · Reserved for Waitlist" : isConfirmed ? "Confirmed" : "Pending approval"}
                           </span>
                         </div>
                         <div className="eq-sched-booked-sub">

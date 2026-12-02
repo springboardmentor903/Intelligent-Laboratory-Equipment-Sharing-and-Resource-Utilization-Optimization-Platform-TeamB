@@ -642,6 +642,34 @@ function DashboardLayout() {
                       <span className="nav-text">Maintenance Requests</span>
                     </NavLink>
 
+                    <NavLink
+                        to="/dashboard/my-charges"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="My Equipment Usage Cost"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiCreditCard size={17} />
+                      </span>
+                      <span className="nav-text">My Usage Cost</span>
+                    </NavLink>
+
+                    <NavLink
+                        to="/dashboard/sharing/discovery"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Discover Partner Lab Equipment"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiShare2 size={17} />
+                      </span>
+                      <span className="nav-text">Shared Catalog</span>
+                    </NavLink>
+
                     <p className="sidebar-section-label">MONITORING</p>
 
                     <NavLink
@@ -744,34 +772,80 @@ function DashboardLayout() {
                     <p className="sidebar-section-label">OPERATIONS</p>
                     {/* Calibration */}
                     {!isStudent && (
+                        <>
+                          <NavLink
+                              to="/dashboard/calibration"
+                              end
+                              className={({ isActive }) =>
+                                  `sidebar-nav-item ${isActive ? "active" : ""}`
+                              }
+                              onClick={() => setMobileOpen(false)}
+                              title="Calibration Management"
+                          >
+                            <span className="nav-icon" aria-hidden="true">
+                              <FiActivity size={17} />
+                            </span>
+                            <span className="nav-text">Calibration Hub</span>
+                          </NavLink>
+                          <NavLink
+                              to="/dashboard/calibration/records"
+                              className={({ isActive }) =>
+                                  `sidebar-nav-item ${isActive ? "active" : ""}`
+                              }
+                              onClick={() => setMobileOpen(false)}
+                              title="Calibration Records & Certificates"
+                          >
+                            <span className="nav-icon" aria-hidden="true">
+                              <FiFileText size={17} />
+                            </span>
+                            <span className="nav-text">Calibration Records</span>
+                          </NavLink>
+                        </>
+                    )}
+
+                    {isTechnician && (
                         <NavLink
-                            to="/dashboard/calibration"
+                            to="/dashboard/calibration/tasks"
                             className={({ isActive }) =>
                                 `sidebar-nav-item ${isActive ? "active" : ""}`
                             }
                             onClick={() => setMobileOpen(false)}
-                            title="Calibration Management"
+                            title="My Assigned Technician Tasks"
                         >
-        <span className="nav-icon" aria-hidden="true">
-            <FiActivity size={17} />
-        </span>
-                          <span className="nav-text">Calibration</span>
+                          <span className="nav-icon" aria-hidden="true">
+                            <FiClipboard size={17} />
+                          </span>
+                          <span className="nav-text">My Tasks</span>
                         </NavLink>
                     )}
 
                     {/* Maintenance & Work Orders */}
+                    <NavLink
+                        to="/dashboard/maintenance"
+                        end
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Maintenance Overview, Schedules & Downtime"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiTool size={17} />
+                      </span>
+                      <span className="nav-text">Maintenance Hub</span>
+                    </NavLink>
                     <NavLink
                         to="/dashboard/maintenance/work-orders"
                         className={({ isActive }) =>
                             `sidebar-nav-item ${isActive ? "active" : ""}`
                         }
                         onClick={() => setMobileOpen(false)}
-                        title="Maintenance & Work Orders"
+                        title="Maintenance Work Orders"
                     >
-                  <span className="nav-icon" aria-hidden="true">
-                    <FiTool size={17} />
-                  </span>
-                      <span className="nav-text">Maintenance</span>
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiTool size={17} />
+                      </span>
+                      <span className="nav-text">Work Orders</span>
                     </NavLink>
                     <NavLink
                         to="/dashboard/maintenance/requests"
@@ -781,23 +855,38 @@ function DashboardLayout() {
                         onClick={() => setMobileOpen(false)}
                         title="Maintenance Requests"
                     >
-    <span className="nav-icon" aria-hidden="true">
-        <FiTool size={17} />
-    </span>
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiTool size={17} />
+                      </span>
                       <span className="nav-text">Maintenance Requests</span>
                     </NavLink>
-                    <NavLink
-                        to="/dashboard/billing"
-                        className={({ isActive }) =>
-                            `sidebar-nav-item ${isActive ? "active" : ""}`
-                        }
-                        onClick={() => setMobileOpen(false)}
-                    >
-  <span className="nav-icon">
-    <FiCreditCard size={17} />
-  </span>
-                      <span className="nav-text">Cost & Billing</span>
-                    </NavLink>
+                    {(isLabManager || isDepartmentHead || isInstitutionAdmin) ? (
+                        <NavLink
+                            to="/dashboard/billing"
+                            className={({ isActive }) =>
+                                `sidebar-nav-item ${isActive ? "active" : ""}`
+                            }
+                            onClick={() => setMobileOpen(false)}
+                        >
+                          <span className="nav-icon">
+                            <FiCreditCard size={17} />
+                          </span>
+                          <span className="nav-text">Cost &amp; Billing</span>
+                        </NavLink>
+                    ) : (
+                        <NavLink
+                            to="/dashboard/my-charges"
+                            className={({ isActive }) =>
+                                `sidebar-nav-item ${isActive ? "active" : ""}`
+                            }
+                            onClick={() => setMobileOpen(false)}
+                        >
+                          <span className="nav-icon">
+                            <FiCreditCard size={17} />
+                          </span>
+                          <span className="nav-text">My Usage Cost</span>
+                        </NavLink>
+                    )}
 
                     <NavLink
                         to={getStaffBookingsPath()}

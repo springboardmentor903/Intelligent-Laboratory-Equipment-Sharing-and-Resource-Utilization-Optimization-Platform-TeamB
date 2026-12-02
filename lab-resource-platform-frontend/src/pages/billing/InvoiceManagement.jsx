@@ -47,6 +47,7 @@ export default function InvoiceManagement() {
 
     const [view, setView] = useState("issued");
     const [invoices, setInvoices] = useState([]);
+    const [financialSummary, setFinancialSummary] = useState(null);
     const [selectedInvoice, setSelectedInvoice] = useState(null);
 
     const [year, setYear] = useState(initialPeriod.year);
@@ -74,13 +75,15 @@ export default function InvoiceManagement() {
                     ? "/api/billing/invoices/issued"
                     : "/api/billing/invoices/received";
 
-            const response = await api.get(endpoint, {
-                params: { institutionId },
-            });
+            const [response, summaryRes] = await Promise.all([
+                api.get(endpoint, { params: { institutionId } }),
+                api.get("/api/billing/invoices/financial-summary").catch(() => ({ data: null })),
+            ]);
 
             setInvoices(
                 Array.isArray(response.data) ? response.data : []
             );
+            setFinancialSummary(summaryRes?.data || null);
         } catch (err) {
             setError(
                 err.response?.data?.message ||
@@ -296,6 +299,32 @@ export default function InvoiceManagement() {
                 </div>
             </div>
 
+            {/* Financial Summary KPI Cards */}
+            {financialSummary && (
+                <div className="billing-stat-grid" style={{ marginBottom: "1.25rem" }}>
+                    <div className="billing-stat-card">
+                        <span>Total Issued</span>
+                        <h2>{money(financialSummary.totalIssuedAmount)}</h2>
+                        <small>Paid: {money(financialSummary.paidIssuedAmount)}</small>
+                    </div>
+                    <div className="billing-stat-card">
+                        <span>Outstanding Receivable</span>
+                        <h2>{money(financialSummary.outstandingIssuedAmount)}</h2>
+                        <small>Overdue: {money(financialSummary.overdueIssuedAmount)}</small>
+                    </div>
+                    <div className="billing-stat-card">
+                        <span>Received Invoices</span>
+                        <h2>{money(financialSummary.totalReceivedAmount)}</h2>
+                        <small>Outstanding: {money(financialSummary.outstandingReceivedAmount)}</small>
+                    </div>
+                    <div className="billing-stat-card">
+                        <span>Pending Uninvoiced</span>
+                        <h2>{money(financialSummary.pendingUninvoicedCharges)}</h2>
+                        <small>Eligible usage charges</small>
+                    </div>
+                </div>
+            )}
+
             {/* Issued and received tabs */}
             <div className="billing-tabs">
                 <button
@@ -420,6 +449,28 @@ export default function InvoiceManagement() {
                                                     title="View invoice"
                                                 >
                                                     <FiEye />
+                                                </button>
+
+                                                <button
+                                                    className="billing-button secondary"
+                                                    title="Download PDF"
+                                                    onClick={async () => {
+                                                        try {
+                                                            const res = await api.get(`/api/billing/invoices/${invoice.id}/pdf`, {
+                                                                responseType: "blob",
+                                                            });
+                                                            const url = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+                                                            const a = document.createElement("a");
+                                                            a.href = url;
+                                                            a.download = `${invoice.invoiceNumber || `invoice-${invoice.id}`}.pdf`;
+                                                            a.click();
+                                                            window.URL.revokeObjectURL(url);
+                                                        } catch (err) {
+                                                            setError(err.response?.data?.message || "Failed to download PDF.");
+                                                        }
+                                                    }}
+                                                >
+                                                    <FiFileText /> PDF
                                                 </button>
 
                                                 {view === "issued" &&

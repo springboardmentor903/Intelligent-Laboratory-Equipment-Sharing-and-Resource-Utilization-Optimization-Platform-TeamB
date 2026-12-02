@@ -47,4 +47,10 @@ public interface WaitlistRepository extends JpaRepository<WaitlistEntry, Long> {
 
     @Query("SELECT w FROM WaitlistEntry w WHERE w.equipment.collegeId = :collegeId OR w.equipment.institutionId = :collegeId ORDER BY w.createdAt DESC")
     List<WaitlistEntry> findByCollegeId(@Param("collegeId") Long collegeId);
+
+    List<WaitlistEntry> findByStatusAndOfferExpiresAtBefore(WaitlistStatus status, Instant cutoff);
+
+    List<WaitlistEntry> findByStatusAndDesiredStartTimeBefore(WaitlistStatus status, Instant cutoff);
+
+    List<WaitlistEntry> findByEquipmentIdAndStatus(Long equipmentId, WaitlistStatus status);
 }

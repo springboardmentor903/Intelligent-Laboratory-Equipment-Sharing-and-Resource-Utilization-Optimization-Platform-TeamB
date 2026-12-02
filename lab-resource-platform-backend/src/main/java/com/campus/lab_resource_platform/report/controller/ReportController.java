@@ -40,6 +40,55 @@ public class ReportController {
     }
 
     /**
+     * List Reports Available to Logged-in User (M3 T7)
+     */
+    @GetMapping
+    public ResponseEntity<java.util.List<java.util.Map<String, Object>>> listAvailableReports(Authentication authentication) {
+        User user = getAuthenticatedUser(authentication);
+        validateStaffAccess(user);
+
+        User.Role r = user.getRole();
+        java.util.List<java.util.Map<String, Object>> reports = new java.util.ArrayList<>();
+
+        reports.add(java.util.Map.of(
+                "type", ReportType.EQUIPMENT_UTILIZATION.name(),
+                "title", "Utilization Report",
+                "description", "Equipment-level utilization rates, operating hours, and usage metrics."
+        ));
+
+        if (r == User.Role.DEPARTMENT_HEAD || r == User.Role.INSTITUTION_ADMINISTRATOR || r == User.Role.SYSTEM_ADMINISTRATOR) {
+            reports.add(java.util.Map.of(
+                    "type", ReportType.DEPARTMENT_USAGE.name(),
+                    "title", "Department Usage Report",
+                    "description", "Department-wise booking volume, hours logged, and internal usage summary."
+            ));
+        }
+
+        if (r == User.Role.LAB_MANAGER || r == User.Role.LAB_TECHNICIAN || r == User.Role.INSTITUTION_ADMINISTRATOR || r == User.Role.SYSTEM_ADMINISTRATOR) {
+            reports.add(java.util.Map.of(
+                    "type", ReportType.MAINTENANCE_DOWNTIME.name(),
+                    "title", "Maintenance and Downtime Report",
+                    "description", "Work orders, downtime minutes, open-hours lost, and repair costs."
+            ));
+        }
+
+        if (r == User.Role.INSTITUTION_ADMINISTRATOR || r == User.Role.SYSTEM_ADMINISTRATOR) {
+            reports.add(java.util.Map.of(
+                    "type", ReportType.EQUIPMENT_SHARING.name(),
+                    "title", "Inter-Institution Sharing Report",
+                    "description", "Cross-campus shared hours, partner fees, and agreement utilization."
+            ));
+            reports.add(java.util.Map.of(
+                    "type", ReportType.PROCUREMENT_COST_ANALYSIS.name(),
+                    "title", "Procurement and Cost Analysis Report",
+                    "description", "Usage cost vs maintenance expenditure, budgets, and equipment ROI."
+            ));
+        }
+
+        return ResponseEntity.ok(reports);
+    }
+
+    /**
      * Preview JSON Report Data
      */
     @PostMapping("/preview")

@@ -4,6 +4,7 @@ import com.campus.lab_resource_platform.booking.dto.BookingResponse;
 import com.campus.lab_resource_platform.booking.dto.WaitlistRequest;
 import com.campus.lab_resource_platform.booking.dto.WaitlistResponse;
 import com.campus.lab_resource_platform.booking.entity.Booking;
+import com.campus.lab_resource_platform.booking.entity.BookingHistory;
 import com.campus.lab_resource_platform.booking.entity.BookingStatus;
 import com.campus.lab_resource_platform.booking.entity.WaitlistEntry;
 import com.campus.lab_resource_platform.booking.entity.WaitlistStatus;
@@ -11,20 +12,25 @@ import com.campus.lab_resource_platform.booking.repository.BookingHistoryReposit
 import com.campus.lab_resource_platform.booking.repository.BookingRepository;
 import com.campus.lab_resource_platform.booking.repository.WaitlistRepository;
 import com.campus.lab_resource_platform.common.exception.BadRequestException;
+import com.campus.lab_resource_platform.common.exception.BookingConflictException;
 import com.campus.lab_resource_platform.common.exception.ForbiddenException;
 import com.campus.lab_resource_platform.common.exception.ResourceNotFoundException;
 import com.campus.lab_resource_platform.equipment.entity.Equipment;
+import com.campus.lab_resource_platform.equipment.entity.EquipmentStatus;
 import com.campus.lab_resource_platform.equipment.repository.EquipmentRepository;
 import com.campus.lab_resource_platform.notification.service.NotificationService;
 import com.campus.lab_resource_platform.user.entity.User;
 import com.campus.lab_resource_platform.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -37,19 +43,28 @@ public class WaitlistService {
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
+    private final BookingHistoryRepository bookingHistoryRepository;
+    private final SharedOccupancyService occupancyService;
     private final NotificationService notificationService;
+
+    @Value("${app.waitlist.offer-expiry-minutes:60}")
+    private long offerExpiryMinutes = 60;
 
     public WaitlistService(
             WaitlistRepository waitlistRepository,
             EquipmentRepository equipmentRepository,
             UserRepository userRepository,
             BookingRepository bookingRepository,
+            BookingHistoryRepository bookingHistoryRepository,
+            SharedOccupancyService occupancyService,
             @Lazy NotificationService notificationService
     ) {
         this.waitlistRepository = waitlistRepository;
         this.equipmentRepository = equipmentRepository;
         this.userRepository = userRepository;
         this.bookingRepository = bookingRepository;
+        this.bookingHistoryRepository = bookingHistoryRepository;
+        this.occupancyService = occupancyService;
         this.notificationService = notificationService;
     }
 
@@ -67,8 +82,15 @@ public class WaitlistService {
         Equipment equipment = equipmentRepository.findById(request.getEquipmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Equipment not found with ID: " + request.getEquipmentId()));
 
-        if (waitlistRepository.existsByEquipmentIdAndUserIdAndStatus(equipment.getId(), user.getId(), WaitlistStatus.WAITING)) {
-            throw new BadRequestException("You are already on the active waitlist for this equipment");
+        if (equipment.getStatus() == EquipmentStatus.UNDER_MAINTENANCE
+                || equipment.getStatus() == EquipmentStatus.OUT_OF_SERVICE
+                || equipment.getStatus() == EquipmentStatus.RETIRED) {
+            throw new BadRequestException("Equipment is currently not bookable: " + equipment.getStatus());
+        }
+
+        if (waitlistRepository.existsByEquipmentIdAndUserIdAndStatus(equipment.getId(), user.getId(), WaitlistStatus.WAITING)
+                || waitlistRepository.existsByEquipmentIdAndUserIdAndStatus(equipment.getId(), user.getId(), WaitlistStatus.OFFERED)) {
+            throw new BookingConflictException("You already have an active waitlist entry for this equipment");
         }
 
         WaitlistEntry entry = WaitlistEntry.builder()
@@ -90,21 +112,31 @@ public class WaitlistService {
 
     @Transactional(readOnly = true)
     public List<WaitlistResponse> getMyWaitlist(String userEmail) {
+        return getMyWaitlist(userEmail, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WaitlistResponse> getMyWaitlist(String userEmail, WaitlistStatus statusFilter) {
         User user = getUserByEmail(userEmail);
         List<WaitlistEntry> list = waitlistRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
 
-        return list.stream().map(w -> {
-            long queuePos = 0;
-            if (w.getStatus() == WaitlistStatus.WAITING) {
-                queuePos = waitlistRepository.calculateQueuePosition(w.getEquipment().getId(), w.getPriority(), w.getCreatedAt());
-            }
-            return WaitlistResponse.fromEntity(w, queuePos);
-        }).collect(Collectors.toList());
+        return list.stream()
+                .filter(w -> statusFilter == null || w.getStatus() == statusFilter)
+                .map(w -> {
+                    long queuePos = 0;
+                    if (w.getStatus() == WaitlistStatus.WAITING) {
+                        queuePos = waitlistRepository.calculateQueuePosition(
+                                w.getEquipment().getId(), w.getPriority(), w.getCreatedAt());
+                    }
+                    return WaitlistResponse.fromEntity(w, queuePos);
+                })
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public List<WaitlistResponse> getEquipmentWaitlist(Long equipmentId) {
-        List<WaitlistEntry> list = waitlistRepository.findByEquipmentIdAndStatusOrderByPriorityAscCreatedAtAsc(equipmentId, WaitlistStatus.WAITING);
+        List<WaitlistEntry> list = waitlistRepository.findByEquipmentIdAndStatusOrderByPriorityAscCreatedAtAsc(
+                equipmentId, WaitlistStatus.WAITING);
 
         long pos = 1;
         List<WaitlistResponse> results = new java.util.ArrayList<>();
@@ -130,15 +162,103 @@ public class WaitlistService {
             list = waitlistRepository.findAllByOrderByCreatedAtDesc();
         }
 
-        // Waitlist queue displays active candidates waiting for equipment
         return list.stream()
-                .filter(w -> w.getStatus() == WaitlistStatus.WAITING)
+                .filter(w -> w.getStatus() == WaitlistStatus.WAITING || w.getStatus() == WaitlistStatus.OFFERED)
                 .map(w -> {
-                    long queuePos = waitlistRepository.calculateQueuePosition(
-                            w.getEquipment().getId(), w.getPriority(), w.getCreatedAt());
+                    long queuePos = w.getStatus() == WaitlistStatus.WAITING
+                            ? waitlistRepository.calculateQueuePosition(
+                                    w.getEquipment().getId(), w.getPriority(), w.getCreatedAt())
+                            : 0L;
                     return WaitlistResponse.fromEntity(w, queuePos);
                 })
                 .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public BookingResponse acceptOffer(Long waitlistId, String purpose, String userEmail) {
+        WaitlistEntry entry = waitlistRepository.findById(waitlistId)
+                .orElseThrow(() -> new ResourceNotFoundException("Waitlist entry not found with ID: " + waitlistId));
+
+        User user = getUserByEmail(userEmail);
+        if (!entry.getUser().getId().equals(user.getId())) {
+            throw new ForbiddenException("You can only accept your own waitlist offer");
+        }
+        if (entry.getStatus() != WaitlistStatus.OFFERED) {
+            throw new BadRequestException("Waitlist entry is not in OFFERED status");
+        }
+        Instant now = Instant.now();
+        if (entry.getOfferExpiresAt() != null && entry.getOfferExpiresAt().isBefore(now)) {
+            entry.setStatus(WaitlistStatus.EXPIRED);
+            waitlistRepository.save(entry);
+            throw new BadRequestException("Waitlist offer has expired");
+        }
+        if (purpose == null || purpose.isBlank()) {
+            throw new BadRequestException("Booking purpose is required to accept a waitlist offer");
+        }
+        if (purpose.trim().length() > 500) {
+            throw new BadRequestException("Booking purpose must not exceed 500 characters");
+        }
+
+        Equipment equipment = entry.getEquipment();
+        if (occupancyService.isSlotOccupied(
+                equipment.getId(), entry.getDesiredStartTime(), entry.getDesiredEndTime(), null, entry.getId())) {
+            throw new BookingConflictException("Time slot is no longer available");
+        }
+
+        BookingStatus initialStatus = Boolean.TRUE.equals(equipment.getRequiresApproval())
+                ? BookingStatus.PENDING_APPROVAL
+                : BookingStatus.CONFIRMED;
+
+        Booking booking = Booking.builder()
+                .equipment(equipment)
+                .user(user)
+                .startTime(entry.getDesiredStartTime())
+                .endTime(entry.getDesiredEndTime())
+                .purpose(purpose.trim())
+                .status(initialStatus)
+                .build();
+
+        Booking saved = bookingRepository.save(booking);
+
+        bookingHistoryRepository.save(BookingHistory.builder()
+                .booking(saved)
+                .previousStatus(null)
+                .newStatus(initialStatus)
+                .changedBy(user)
+                .remarks("Created from waitlist offer")
+                .build());
+
+        entry.setStatus(WaitlistStatus.ACCEPTED);
+        entry.setConvertedBookingId(saved.getId());
+        entry.setPurpose(purpose.trim());
+        waitlistRepository.save(entry);
+
+        log.info("User {} accepted waitlist offer #{} -> Booking #{}", user.getEmail(), waitlistId, saved.getId());
+        return BookingResponse.fromEntity(saved);
+    }
+
+    @Transactional
+    public WaitlistResponse declineOffer(Long waitlistId, String userEmail) {
+        WaitlistEntry entry = waitlistRepository.findById(waitlistId)
+                .orElseThrow(() -> new ResourceNotFoundException("Waitlist entry not found with ID: " + waitlistId));
+
+        User user = getUserByEmail(userEmail);
+        if (!entry.getUser().getId().equals(user.getId())) {
+            throw new ForbiddenException("You can only decline your own waitlist offer");
+        }
+        if (entry.getStatus() != WaitlistStatus.OFFERED) {
+            throw new BadRequestException("Only OFFERED waitlist entries can be declined");
+        }
+
+        entry.setStatus(WaitlistStatus.DECLINED);
+        WaitlistEntry saved = waitlistRepository.save(entry);
+
+        if (entry.getEquipment() != null) {
+            checkAndPromoteWaitlistedCandidate(
+                    entry.getEquipment().getId(), entry.getDesiredStartTime(), entry.getDesiredEndTime());
+        }
+
+        return WaitlistResponse.fromEntity(saved, 0L);
     }
 
     @Transactional
@@ -148,7 +268,6 @@ public class WaitlistService {
 
         User approver = getUserByEmail(approverEmail);
 
-        // Convert to confirmed booking
         Booking booking = Booking.builder()
                 .equipment(entry.getEquipment())
                 .user(entry.getUser())
@@ -201,7 +320,8 @@ public class WaitlistService {
             throw new ForbiddenException("You cannot cancel another user's waitlist entry");
         }
 
-        if (isManager) {
+        boolean wasOffered = entry.getStatus() == WaitlistStatus.OFFERED;
+        if (isManager && !isOwner) {
             waitlistRepository.delete(entry);
             log.info("Waitlist entry #{} deleted by manager {}", id, user.getEmail());
         } else {
@@ -209,71 +329,83 @@ public class WaitlistService {
             waitlistRepository.save(entry);
             log.info("Waitlist entry #{} cancelled by user {}", id, user.getEmail());
         }
+
+        if (wasOffered && entry.getEquipment() != null) {
+            checkAndPromoteWaitlistedCandidate(
+                    entry.getEquipment().getId(), entry.getDesiredStartTime(), entry.getDesiredEndTime());
+        }
     }
 
     /**
-     * Called whenever a booking is cancelled to automatically promote the top waitlisted student
+     * Offer released slot to the first eligible waiting candidate (FIFO) with configurable expiry.
      */
     @Transactional
     public void checkAndPromoteWaitlistedCandidate(Long equipmentId, Instant freedStart, Instant freedEnd) {
         try {
+            Instant now = Instant.now();
             List<WaitlistEntry> candidates = waitlistRepository.findEligibleWaitlistCandidates(equipmentId, freedStart, freedEnd);
-            if (candidates.isEmpty()) {
+            for (WaitlistEntry candidate : candidates) {
+                if (candidate.getDesiredStartTime().isBefore(now)) {
+                    continue;
+                }
+                if (occupancyService.isSlotOccupied(
+                        equipmentId, candidate.getDesiredStartTime(), candidate.getDesiredEndTime(), null, null)) {
+                    continue;
+                }
+
+                Instant sixtyMinutesLater = now.plus(offerExpiryMinutes, ChronoUnit.MINUTES);
+                Instant expiresAt = sixtyMinutesLater.isBefore(candidate.getDesiredStartTime())
+                        ? sixtyMinutesLater
+                        : candidate.getDesiredStartTime();
+
+                candidate.setStatus(WaitlistStatus.OFFERED);
+                candidate.setNotifiedAt(now);
+                candidate.setOfferExpiresAt(expiresAt);
+                waitlistRepository.save(candidate);
+
+                if (notificationService != null && candidate.getUser() != null) {
+                    try {
+                        notificationService.createNotification(
+                                candidate.getUser().getId(),
+                                "WAITLIST_OFFER",
+                                "Waitlist Slot Offered",
+                                "A slot is now available for "
+                                        + (candidate.getEquipment() != null ? candidate.getEquipment().getName() : "equipment")
+                                        + ". Accept the offer before it expires.",
+                                "WAITLIST",
+                                candidate.getId()
+                        );
+                    } catch (Exception ignored) {}
+                }
+
+                log.info("Offered waitlist slot #{} to user {} (expires at {})",
+                        candidate.getId(), candidate.getUser().getEmail(), expiresAt);
                 return;
             }
-
-            WaitlistEntry topCandidate = candidates.get(0);
-
-            // Double check for conflict with any remaining active booking
-            List<BookingStatus> blocking = List.of(BookingStatus.CONFIRMED, BookingStatus.IN_USE, BookingStatus.PENDING_APPROVAL);
-            List<Booking> conflicts = bookingRepository.findConflictingBookings(
-                    equipmentId,
-                    topCandidate.getDesiredStartTime(),
-                    topCandidate.getDesiredEndTime(),
-                    blocking
-            );
-
-            if (!conflicts.isEmpty()) {
-                log.info("Top waitlist candidate #{} still conflicts with another booking; skipping auto-promote", topCandidate.getId());
-                return;
-            }
-
-            // Convert to booking in PENDING_APPROVAL status so manager can review
-            Booking newBooking = Booking.builder()
-                    .equipment(topCandidate.getEquipment())
-                    .user(topCandidate.getUser())
-                    .startTime(topCandidate.getDesiredStartTime())
-                    .endTime(topCandidate.getDesiredEndTime())
-                    .purpose("[Waitlist Auto-Promoted] " + (topCandidate.getPurpose() != null ? topCandidate.getPurpose() : ""))
-                    .status(BookingStatus.PENDING_APPROVAL)
-                    .build();
-
-            Booking savedBooking = bookingRepository.save(newBooking);
-
-            topCandidate.setStatus(WaitlistStatus.CONVERTED);
-            topCandidate.setConvertedBookingId(savedBooking.getId());
-            topCandidate.setNotifiedAt(Instant.now());
-            waitlistRepository.save(topCandidate);
-
-            if (notificationService != null && topCandidate.getUser() != null) {
-                try {
-                    notificationService.createNotification(
-                            topCandidate.getUser().getId(),
-                            "WAITLIST_OFFER",
-                            "Waitlist Slot Available",
-                            "A slot has become available for " + (topCandidate.getEquipment() != null ? topCandidate.getEquipment().getName() : "equipment")
-                                    + " and has been reserved for approval.",
-                            "BOOKING",
-                            savedBooking.getId()
-                    );
-                } catch (Exception ignored) {}
-            }
-
-            log.info("Auto-promoted waitlist entry #{} to Booking #{} for user {}",
-                    topCandidate.getId(), savedBooking.getId(), topCandidate.getUser().getEmail());
-
         } catch (Exception e) {
-            log.error("Failed to auto-promote waitlist candidate for equipment #{}: {}", equipmentId, e.getMessage(), e);
+            log.error("Failed to offer waitlist candidate for equipment #{}: {}", equipmentId, e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(fixedRate = 60000)
+    @Transactional
+    public void expireStaleWaitlistEntries() {
+        Instant now = Instant.now();
+
+        List<WaitlistEntry> expiredOffers = waitlistRepository.findByStatusAndOfferExpiresAtBefore(WaitlistStatus.OFFERED, now);
+        for (WaitlistEntry offered : expiredOffers) {
+            offered.setStatus(WaitlistStatus.EXPIRED);
+            waitlistRepository.save(offered);
+            if (offered.getEquipment() != null) {
+                checkAndPromoteWaitlistedCandidate(
+                        offered.getEquipment().getId(), offered.getDesiredStartTime(), offered.getDesiredEndTime());
+            }
+        }
+
+        List<WaitlistEntry> pastWaiting = waitlistRepository.findByStatusAndDesiredStartTimeBefore(WaitlistStatus.WAITING, now);
+        for (WaitlistEntry waiting : pastWaiting) {
+            waiting.setStatus(WaitlistStatus.EXPIRED);
+            waitlistRepository.save(waiting);
         }
     }
 

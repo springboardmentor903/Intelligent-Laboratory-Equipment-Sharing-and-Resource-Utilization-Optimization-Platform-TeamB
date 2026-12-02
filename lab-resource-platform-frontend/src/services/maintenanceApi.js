@@ -126,3 +126,76 @@ export const rejectMaintenanceRequest = async (id, remarks = "") => {
     );
     return response.data;
 };
+
+// Preview overlapping bookings before starting a work order
+export const previewStartWorkOrder = async (id) => {
+    const response = await api.post(`/api/maintenance/work-orders/${id}/start-preview`);
+    return response.data;
+};
+
+// Extend work order expected end date
+export const extendWorkOrder = async (id, payload) => {
+    const response = await api.post(`/api/maintenance/work-orders/${id}/extend`, payload);
+    return response.data;
+};
+
+// Cancel a work order
+export const cancelWorkOrder = async (id, payload = {}) => {
+    const response = await api.post(`/api/maintenance/work-orders/${id}/cancel`, payload);
+    return response.data;
+};
+
+// Preventive Maintenance Schedules
+export const getMaintenanceSchedules = async (params = {}) => {
+    const response = await api.get("/api/maintenance/schedules", { params });
+    return response.data;
+};
+
+export const createMaintenanceSchedule = async (payload) => {
+    const response = await api.post("/api/maintenance/schedules", payload);
+    return response.data;
+};
+
+export const activateMaintenanceSchedule = async (id) => {
+    const response = await api.patch(`/api/maintenance/schedules/${id}/activate`);
+    return response.data;
+};
+
+export const deactivateMaintenanceSchedule = async (id) => {
+    const response = await api.patch(`/api/maintenance/schedules/${id}/deactivate`);
+    return response.data;
+};
+
+// Downtime analytics summary
+export const getDowntimeSummary = async (params = {}) => {
+    const response = await api.get("/api/maintenance/analytics/downtime", { params });
+    return response.data;
+};
+
+// Equipment maintenance history
+export const getEquipmentMaintenanceHistory = async (equipmentId, params = {}) => {
+    const response = await api.get(`/api/maintenance/equipment/${equipmentId}/history`, { params });
+    return response.data;
+};
+
+// Upload maintenance/calibration document to equipment
+export const uploadEquipmentDocument = async (equipmentId, title, file) => {
+    const formData = new FormData();
+    formData.append("equipmentId", String(equipmentId));
+    if (title) formData.append("title", title);
+    formData.append("file", file);
+    const response = await api.post("/api/documents/upload", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+};
+
+export const getEquipmentDocuments = async (equipmentId) => {
+    const response = await api.get(`/api/equipment/${equipmentId}/documents`);
+    return response.data;
+};
+
+export const getDocumentViewLink = async (documentId) => {
+    const response = await api.get(`/api/documents/${documentId}/link`);
+    return response.data;
+};

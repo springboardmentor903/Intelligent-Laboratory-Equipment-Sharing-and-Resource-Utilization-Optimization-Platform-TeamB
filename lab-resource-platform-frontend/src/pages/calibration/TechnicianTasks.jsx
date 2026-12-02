@@ -32,6 +32,7 @@ const statusLabel = (status) =>
 
 export default function TechnicianTasks() {
     const [tasks, setTasks] = useState([]);
+    const [workload, setWorkload] = useState([]);
     const [summary, setSummary] = useState({
         totalTasks: 0,
         overdueTasks: 0,
@@ -62,13 +63,15 @@ export default function TechnicianTasks() {
                 params.status = statusFilter;
             }
 
-            const response = await api.get("/api/technician/tasks/my", {
-                params,
-            });
+            const [response, workloadRes] = await Promise.all([
+                api.get("/api/technician/tasks/my", { params }),
+                api.get("/api/technician/workload").catch(() => ({ data: [] })),
+            ]);
 
             const data = response.data || {};
 
             setTasks(Array.isArray(data.tasks) ? data.tasks : []);
+            setWorkload(Array.isArray(workloadRes.data) ? workloadRes.data : []);
 
             setSummary({
                 totalTasks: data.totalTasks ?? 0,
@@ -115,6 +118,44 @@ export default function TechnicianTasks() {
             );
         });
     }, [tasks, search]);
+
+    const groupedTasks = useMemo(() => {
+        const now = new Date();
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const endOfToday = new Date(startOfToday.getTime() + 86400000);
+        const endOfWeek = new Date(startOfToday.getTime() + 7 * 86400000);
+
+        const groups = [
+            { key: "OVERDUE", label: "Overdue", items: [] },
+            { key: "TODAY", label: "Due Today", items: [] },
+            { key: "WEEK", label: "This Week", items: [] },
+            { key: "LATER", label: "Later / Completed", items: [] },
+        ];
+
+        filteredTasks.forEach((task) => {
+            const isTerminal = ["COMPLETED", "CANCELLED"].includes(task.status);
+            if (!isTerminal && task.overdue) {
+                groups[0].items.push(task);
+                return;
+            }
+            const end = task.expectedEndDate ? new Date(task.expectedEndDate) : null;
+            if (!isTerminal && end && !Number.isNaN(end.getTime())) {
+                if (end < now) {
+                    groups[0].items.push(task);
+                } else if (end >= startOfToday && end < endOfToday) {
+                    groups[1].items.push(task);
+                } else if (end < endOfWeek) {
+                    groups[2].items.push(task);
+                } else {
+                    groups[3].items.push(task);
+                }
+            } else {
+                groups[3].items.push(task);
+            }
+        });
+
+        return groups.filter((g) => g.items.length > 0);
+    }, [filteredTasks]);
 
     const completedCount =
         summary.countsByStatus?.COMPLETED || 0;
@@ -288,6 +329,47 @@ export default function TechnicianTasks() {
                 </div>
             </div>
 
+            {workload.length > 0 && (
+                <div className="technician-workload-card">
+                    <div className="technician-workload-heading">
+                        <div>
+                            <h2>Team Technician Workload</h2>
+                            <p>Active, in-progress, and overdue task distribution across lab technicians</p>
+                        </div>
+                    </div>
+                    <div className="calibration-table-wrapper">
+                        <table className="calibration-table">
+                            <thead>
+                                <tr>
+                                    <th>Technician</th>
+                                    <th>Email</th>
+                                    <th>Active</th>
+                                    <th>In Progress</th>
+                                    <th>Overdue</th>
+                                    <th>Next Scheduled</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {workload.map((tech) => (
+                                    <tr key={tech.technicianId}>
+                                        <td><strong>{tech.fullName}</strong></td>
+                                        <td>{tech.email}</td>
+                                        <td>{tech.activeTaskCount}</td>
+                                        <td>{tech.inProgressTaskCount}</td>
+                                        <td>
+                                            <span style={{ color: tech.overdueTaskCount > 0 ? "#dc2626" : "inherit", fontWeight: 600 }}>
+                                                {tech.overdueTaskCount}
+                                            </span>
+                                        </td>
+                                        <td>{tech.nextScheduledDate ? formatDate(tech.nextScheduledDate) : "—"}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
             <div className="technician-tasks-card">
                 <div className="calibration-section-header">
                     <div>
@@ -337,7 +419,12 @@ export default function TechnicianTasks() {
                     </div>
                 ) : (
                     <div className="technician-task-list">
-                        {filteredTasks.map((task) => (
+                        {groupedTasks.map((group) => (
+                            <div key={group.key} style={{ marginBottom: "1.25rem" }}>
+                                <h3 style={{ fontSize: "0.95rem", fontWeight: 700, color: group.key === "OVERDUE" ? "#dc2626" : "#334155", marginBottom: "0.6rem" }}>
+                                    {group.label} ({group.items.length})
+                                </h3>
+                                {group.items.map((task) => (
                             <div
                                 className="technician-task-item"
                                 key={task.id}
@@ -402,6 +489,8 @@ export default function TechnicianTasks() {
                                         View Details
                                     </button>
                                 </div>
+                            </div>
+                                ))}
                             </div>
                         ))}
                     </div>

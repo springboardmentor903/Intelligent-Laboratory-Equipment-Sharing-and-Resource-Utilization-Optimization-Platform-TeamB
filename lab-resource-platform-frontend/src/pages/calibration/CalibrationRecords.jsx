@@ -13,6 +13,12 @@ import {
     FiAlertTriangle,
 } from "react-icons/fi";
 
+import {
+    uploadEquipmentDocument,
+    getEquipmentDocuments,
+    getDocumentViewLink,
+} from "../../services/maintenanceApi";
+
 const emptyForm = {
     calibrationDate: new Date().toISOString().slice(0, 10),
     nextCalibrationDate: "",
@@ -31,7 +37,12 @@ const statusLabel = {
 export default function CalibrationRecords() {
     const [equipment, setEquipment] = useState([]);
     const [records, setRecords] = useState([]);
+    const [documents, setDocuments] = useState([]);
     const [selectedEquipment, setSelectedEquipment] = useState(null);
+    const [certFile, setCertFile] = useState(null);
+    const [docTitle, setDocTitle] = useState("");
+    const [docFile, setDocFile] = useState(null);
+    const [uploadingDoc, setUploadingDoc] = useState(false);
 
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("ALL");
@@ -78,18 +89,22 @@ export default function CalibrationRecords() {
     const loadRecords = useCallback(async (equipmentId) => {
         if (!equipmentId) {
             setRecords([]);
+            setDocuments([]);
             return;
         }
 
         try {
-            const response = await api.get(
-                `/api/equipment/${equipmentId}/calibrations`
-            );
+            const [calRes, docsRes] = await Promise.all([
+                api.get(`/api/equipment/${equipmentId}/calibrations`),
+                getEquipmentDocuments(equipmentId).catch(() => []),
+            ]);
 
-            setRecords(Array.isArray(response.data) ? response.data : []);
+            setRecords(Array.isArray(calRes.data) ? calRes.data : []);
+            setDocuments(Array.isArray(docsRes) ? docsRes : []);
         } catch (err) {
             console.error("Calibration records error:", err);
             setRecords([]);
+            setDocuments([]);
             setError(
                 err.response?.data?.message ||
                 "Unable to load calibration history."
@@ -184,6 +199,19 @@ export default function CalibrationRecords() {
         setSuccess("");
 
         try {
+            let uploadedUrl = null;
+            if (certFile) {
+                const uploadedDoc = await uploadEquipmentDocument(
+                    selectedEquipment.equipmentId,
+                    `Calibration Certificate (${form.calibrationDate})`,
+                    certFile
+                );
+                if (uploadedDoc?.id) {
+                    const linkData = await getDocumentViewLink(uploadedDoc.id).catch(() => null);
+                    uploadedUrl = linkData?.viewUrl || uploadedDoc?.fileUrl || null;
+                }
+            }
+
             await api.post(
                 `/api/equipment/${selectedEquipment.equipmentId}/calibrations`,
                 {
@@ -192,6 +220,7 @@ export default function CalibrationRecords() {
                         form.nextCalibrationDate || null,
                     result: form.result,
                     performedBy: form.performedBy.trim() || null,
+                    certificateUrl: uploadedUrl,
                     notes: form.notes.trim() || null,
                 }
             );
@@ -199,6 +228,7 @@ export default function CalibrationRecords() {
             setSuccess("Calibration record added successfully.");
             setShowModal(false);
             setForm(emptyForm);
+            setCertFile(null);
 
             await loadEquipment();
 
@@ -229,6 +259,43 @@ export default function CalibrationRecords() {
                 year: "numeric",
             }
         );
+    };
+
+    const handleUploadDocument = async (e) => {
+        e.preventDefault();
+        if (!docFile || !selectedEquipment) return;
+        try {
+            setUploadingDoc(true);
+            setError("");
+            await uploadEquipmentDocument(
+                selectedEquipment.equipmentId,
+                docTitle || docFile.name,
+                docFile
+            );
+            setDocTitle("");
+            setDocFile(null);
+            await loadRecords(selectedEquipment.equipmentId);
+            setSuccess("Document uploaded successfully.");
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to upload document.");
+        } finally {
+            setUploadingDoc(false);
+        }
+    };
+
+    const handleViewDocument = async (docId) => {
+        try {
+            const linkData = await getDocumentViewLink(docId);
+            const url = linkData?.viewUrl || linkData?.url;
+            if (url) {
+                const fullUrl = url.startsWith("http")
+                    ? url
+                    : `${import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"}${url}`;
+                window.open(fullUrl, "_blank", "noopener,noreferrer");
+            }
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to open document link.");
+        }
     };
 
     const getStatusClass = (status) => {
@@ -529,6 +596,47 @@ export default function CalibrationRecords() {
                             </table>
                         </div>
                     )}
+
+                    <div style={{ marginTop: "1.5rem", borderTop: "1px solid #e2e8f0", paddingTop: "1rem" }}>
+                        <h3 style={{ marginBottom: "0.5rem" }}>Calibration Certificates & Documents</h3>
+                        {documents.length > 0 ? (
+                            <ul style={{ paddingLeft: "1.25rem", marginBottom: "0.75rem" }}>
+                                {documents.map((doc) => (
+                                    <li key={doc.id} style={{ marginBottom: "0.4rem" }}>
+                                        <span>{doc.title || doc.fileName || `Document #${doc.id}`}</span>{" "}
+                                        <button
+                                            type="button"
+                                            className="calibration-view-btn"
+                                            style={{ marginLeft: "0.5rem", padding: "0.2rem 0.6rem" }}
+                                            onClick={() => handleViewDocument(doc.id)}
+                                        >
+                                            View File
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p style={{ color: "#64748b", fontSize: "0.875rem", marginBottom: "0.75rem" }}>
+                                No uploaded calibration certificates for this equipment.
+                            </p>
+                        )}
+                        <form onSubmit={handleUploadDocument} style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
+                            <input
+                                type="text"
+                                placeholder="Certificate / Report title"
+                                value={docTitle}
+                                onChange={(e) => setDocTitle(e.target.value)}
+                            />
+                            <input
+                                type="file"
+                                onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                                required
+                            />
+                            <button type="submit" className="calibration-add-btn" disabled={uploadingDoc || !docFile}>
+                                {uploadingDoc ? "Uploading..." : "Upload Document"}
+                            </button>
+                        </form>
+                    </div>
                 </div>
             )}
 
@@ -603,6 +711,15 @@ export default function CalibrationRecords() {
                                         maxLength={150}
                                         value={form.performedBy}
                                         onChange={handleFormChange}
+                                    />
+                                </label>
+
+                                <label className="full-width">
+                                    Calibration Certificate (optional PDF/Image)
+                                    <input
+                                        type="file"
+                                        accept=".pdf,.png,.jpg,.jpeg"
+                                        onChange={(e) => setCertFile(e.target.files?.[0] || null)}
                                     />
                                 </label>
 

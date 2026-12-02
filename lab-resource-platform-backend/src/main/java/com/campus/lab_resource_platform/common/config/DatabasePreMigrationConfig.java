@@ -217,6 +217,23 @@ public class DatabasePreMigrationConfig implements BeanPostProcessor {
                     log.warn("Notice on sharing_listings synchronization: {}", e.getMessage());
                 }
 
+                // 6. Ensure billing & waitlist columns/constraints migrate cleanly
+                try {
+                    stmt.execute("ALTER TABLE IF EXISTS usage_charges ADD COLUMN IF NOT EXISTS invoice_status character varying(30) DEFAULT 'PENDING'");
+                    stmt.execute("UPDATE usage_charges SET invoice_status = 'PENDING' WHERE invoice_status IS NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoices ALTER COLUMN owner_institution_id DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoices ALTER COLUMN partner_institution_id DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoices ALTER COLUMN billing_year DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoices ALTER COLUMN billing_month DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoices ALTER COLUMN total_amount DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoice_items ALTER COLUMN description DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoice_items ALTER COLUMN used_minutes DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS invoice_items ALTER COLUMN hourly_rate DROP NOT NULL");
+                    stmt.execute("ALTER TABLE IF EXISTS waitlist_entries DROP CONSTRAINT IF EXISTS waitlist_entries_status_check");
+                } catch (Exception e) {
+                    log.debug("Notice on billing/waitlist schema pre-migration: {}", e.getMessage());
+                }
+
             } catch (Exception ex) {
                 log.warn("DatabasePreMigrationConfig warning: {}", ex.getMessage());
             }

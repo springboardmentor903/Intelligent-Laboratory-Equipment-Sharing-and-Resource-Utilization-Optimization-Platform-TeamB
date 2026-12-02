@@ -213,6 +213,214 @@ public class BookingService {
     }
 
     @Transactional(readOnly = true)
+    public java.util.Map<String, Object> previewRecurringBooking(RecurringBookingRequest request, String userEmail) {
+        getUserByEmail(userEmail);
+        validateTimeRange(request.getStartTime(), request.getEndTime());
+
+        Equipment equipment = equipmentRepository.findById(request.getEquipmentId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Equipment not found with ID: " + request.getEquipmentId()));
+
+        int occurrences = request.getOccurrences() != null && request.getOccurrences() > 0
+                ? Math.min(request.getOccurrences(), 52)
+                : 4;
+        String recurrenceType = request.getRecurrenceType() != null
+                && request.getRecurrenceType().equalsIgnoreCase("DAILY") ? "DAILY" : "WEEKLY";
+
+        Duration slotLength = Duration.between(request.getStartTime(), request.getEndTime());
+        List<java.util.Map<String, Object>> previewItems = new ArrayList<>();
+        int availableCount = 0;
+        int conflictCount = 0;
+
+        for (int i = 0; i < occurrences; i++) {
+            Instant occurrenceStart = recurrenceType.equals("DAILY")
+                    ? request.getStartTime().plus(i, ChronoUnit.DAYS)
+                    : request.getStartTime().plus(i * 7L, ChronoUnit.DAYS);
+            Instant occurrenceEnd = occurrenceStart.plus(slotLength);
+
+            boolean available = true;
+            String conflictReason = null;
+
+            if (equipment.getStatus() != EquipmentStatus.AVAILABLE) {
+                available = false;
+                conflictReason = "Equipment status is " + equipment.getStatus();
+            } else if (occupancyService.isSlotOccupied(equipment.getId(), occurrenceStart, occurrenceEnd, null)) {
+                available = false;
+                conflictReason = "Slot already booked or held";
+            }
+
+            if (available) {
+                availableCount++;
+            } else {
+                conflictCount++;
+            }
+
+            java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("occurrenceIndex", i + 1);
+            item.put("startTime", occurrenceStart);
+            item.put("endTime", occurrenceEnd);
+            item.put("available", available);
+            item.put("conflictReason", conflictReason);
+            previewItems.add(item);
+        }
+
+        java.util.Map<String, Object> res = new java.util.LinkedHashMap<>();
+        res.put("equipmentId", equipment.getId());
+        res.put("equipmentName", equipment.getName());
+        res.put("recurrenceType", recurrenceType);
+        res.put("timeZone", IST_ZONE.getId());
+        res.put("totalRequested", occurrences);
+        res.put("availableCount", availableCount);
+        res.put("conflictCount", conflictCount);
+        res.put("hasConflicts", conflictCount > 0);
+        res.put("occurrences", previewItems);
+        return res;
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> approveRecurringSeries(String recurrenceGroupId, String approverEmail) {
+        User approver = getUserByEmail(approverEmail);
+        List<Booking> series = bookingRepository.findByRecurrenceGroupId(recurrenceGroupId);
+        if (series.isEmpty()) {
+            throw new ResourceNotFoundException("No recurring bookings found for group: " + recurrenceGroupId);
+        }
+
+        int approvedCount = 0;
+        int skippedCount = 0;
+        List<BookingResponse> updated = new ArrayList<>();
+        Instant now = Instant.now();
+
+        for (Booking booking : series) {
+            if (!isAuthorizedManager(approver, booking.getEquipment())) {
+                throw new ForbiddenException("You are not authorized to approve bookings in this series");
+            }
+            if (booking.getStatus() == BookingStatus.PENDING_APPROVAL
+                    && booking.getStartTime() != null && booking.getStartTime().isAfter(now)) {
+                BookingStatus prev = booking.getStatus();
+                booking.setStatus(BookingStatus.CONFIRMED);
+                booking.setApprover(approver);
+                booking.setApprovedAt(now);
+                Booking saved = bookingRepository.save(booking);
+                recordHistory(saved, prev, BookingStatus.CONFIRMED, approver, "Recurring series approved");
+                updated.add(toResponse(saved));
+                approvedCount++;
+            } else {
+                skippedCount++;
+            }
+        }
+
+        return java.util.Map.of(
+                "recurrenceGroupId", recurrenceGroupId,
+                "approvedCount", approvedCount,
+                "skippedCount", skippedCount,
+                "bookings", updated
+        );
+    }
+
+    @Transactional
+    public java.util.Map<String, Object> rejectRecurringSeries(String recurrenceGroupId, String reason, String approverEmail) {
+        if (reason == null || reason.isBlank()) {
+            throw new BadRequestException("Rejection reason is required");
+        }
+        User approver = getUserByEmail(approverEmail);
+        List<Booking> series = bookingRepository.findByRecurrenceGroupId(recurrenceGroupId);
+        if (series.isEmpty()) {
+            throw new ResourceNotFoundException("No recurring bookings found for group: " + recurrenceGroupId);
+        }
+
+        int rejectedCount = 0;
+        int skippedCount = 0;
+        List<BookingResponse> updated = new ArrayList<>();
+        Instant now = Instant.now();
+
+        for (Booking booking : series) {
+            if (!isAuthorizedManager(approver, booking.getEquipment())) {
+                throw new ForbiddenException("You are not authorized to reject bookings in this series");
+            }
+            if (booking.getStatus() == BookingStatus.PENDING_APPROVAL
+                    && booking.getStartTime() != null && booking.getStartTime().isAfter(now)) {
+                BookingStatus prev = booking.getStatus();
+                booking.setStatus(BookingStatus.CANCELLED);
+                booking.setApprover(approver);
+                booking.setApprovedAt(now);
+                booking.setCancelledAt(now);
+                booking.setRejectionReason(reason.trim());
+                booking.setCancellationReason(reason.trim());
+                Booking saved = bookingRepository.save(booking);
+                recordHistory(saved, prev, BookingStatus.CANCELLED, approver, "Recurring series rejected: " + reason.trim());
+                releaseSlot(saved);
+                updated.add(toResponse(saved));
+                rejectedCount++;
+            } else {
+                skippedCount++;
+            }
+        }
+
+        return java.util.Map.of(
+                "recurrenceGroupId", recurrenceGroupId,
+                "rejectedCount", rejectedCount,
+                "skippedCount", skippedCount,
+                "bookings", updated
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<java.util.Map<String, Object>> getPendingApprovals(
+            Long equipmentId, Instant startDate, Instant endDate, String userEmail, Pageable pageable) {
+        User user = getUserByEmail(userEmail);
+        if (user.getRole() != User.Role.LAB_MANAGER
+                && user.getRole() != User.Role.INSTITUTION_ADMINISTRATOR
+                && user.getRole() != User.Role.SYSTEM_ADMINISTRATOR) {
+            throw new ForbiddenException("Only Lab Managers or Institution/System Administrators can access pending approvals");
+        }
+
+        Long userInstId = user.getInstitutionId() != null ? user.getInstitutionId() : user.getCollegeId();
+        boolean isSysAdmin = user.getRole() == User.Role.SYSTEM_ADMINISTRATOR;
+
+        List<Booking> all = bookingRepository.findAll(org.springframework.data.domain.Sort.by("startTime").ascending());
+        List<Booking> filtered = all.stream()
+                .filter(b -> b.getStatus() == BookingStatus.PENDING_APPROVAL)
+                .filter(b -> {
+                    if (isSysAdmin) return true;
+                    if (b.getEquipment() == null || userInstId == null) return false;
+                    Long eqInst = b.getEquipment().getInstitutionId() != null
+                            ? b.getEquipment().getInstitutionId()
+                            : b.getEquipment().getCollegeId();
+                    return userInstId.equals(eqInst);
+                })
+                .filter(b -> equipmentId == null || (b.getEquipment() != null && equipmentId.equals(b.getEquipment().getId())))
+                .filter(b -> startDate == null || (b.getStartTime() != null && !b.getStartTime().isBefore(startDate)))
+                .filter(b -> endDate == null || (b.getEndTime() != null && !b.getEndTime().isAfter(endDate)))
+                .toList();
+
+        java.util.Map<String, Long> groupCounts = filtered.stream()
+                .filter(b -> b.getRecurrenceGroupId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(Booking::getRecurrenceGroupId, java.util.stream.Collectors.counting()));
+
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), filtered.size());
+        List<Booking> slice = start < filtered.size() ? filtered.subList(start, end) : List.of();
+
+        List<java.util.Map<String, Object>> dtos = slice.stream().map(b -> {
+            java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("bookingId", b.getId());
+            row.put("equipmentId", b.getEquipment() != null ? b.getEquipment().getId() : null);
+            row.put("equipmentName", b.getEquipment() != null ? b.getEquipment().getName() : null);
+            row.put("assetTag", b.getEquipment() != null ? b.getEquipment().getAssetTag() : null);
+            row.put("startTime", b.getStartTime());
+            row.put("endTime", b.getEndTime());
+            row.put("purpose", b.getPurpose());
+            row.put("requesterName", b.getUser() != null ? b.getUser().getFullName() : null);
+            row.put("recurrenceId", b.getRecurrenceGroupId());
+            row.put("isRecurring", Boolean.TRUE.equals(b.getIsRecurring()));
+            row.put("occurrenceCount", b.getRecurrenceGroupId() != null ? groupCounts.getOrDefault(b.getRecurrenceGroupId(), 1L) : 1L);
+            return row;
+        }).toList();
+
+        return new org.springframework.data.domain.PageImpl<>(dtos, pageable, filtered.size());
+    }
+
+    @Transactional(readOnly = true)
     public List<BookingResponse> getRecurringSeries(String recurrenceGroupId, String userEmail) {
         User user = getUserByEmail(userEmail);
         List<Booking> series = bookingRepository.findByRecurrenceGroupId(recurrenceGroupId);
@@ -423,14 +631,29 @@ public class BookingService {
         if (startDate == null || endDate == null || !endDate.isAfter(startDate)) {
             throw new BadRequestException("Start date and end date are required, and end date must be after start date");
         }
-        return bookingRepository.findOccupiedSlots(equipmentId, startDate, endDate, BLOCKING_STATUSES)
-                .stream()
-                .map(booking -> AvailabilitySlotResponse.builder()
+        List<AvailabilitySlotResponse> result = new ArrayList<>();
+        bookingRepository.findOccupiedSlots(equipmentId, startDate, endDate, BLOCKING_STATUSES)
+                .forEach(booking -> result.add(AvailabilitySlotResponse.builder()
                         .startTime(booking.getStartTime())
                         .endTime(booking.getEndTime())
                         .status(booking.getStatus())
-                        .build())
-                .toList();
+                        .slotType("BOOKING")
+                        .build()));
+
+        occupancyService.getOccupiedSlots(
+                        equipmentId,
+                        java.time.LocalDateTime.ofInstant(startDate, IST_ZONE),
+                        java.time.LocalDateTime.ofInstant(endDate, IST_ZONE))
+                .stream()
+                .filter(slot -> "HOLD".equals(slot.getSlotType()))
+                .forEach(hold -> result.add(AvailabilitySlotResponse.builder()
+                        .startTime(hold.getStartTime().atZone(IST_ZONE).toInstant())
+                        .endTime(hold.getEndTime().atZone(IST_ZONE).toInstant())
+                        .status(BookingStatus.PENDING_APPROVAL)
+                        .slotType("HELD")
+                        .build()));
+
+        return result;
     }
 
     public BookingResponse toResponse(Booking booking) {

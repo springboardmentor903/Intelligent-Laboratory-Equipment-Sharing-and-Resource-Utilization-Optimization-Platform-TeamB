@@ -1,4 +1,3 @@
-
 package com.campus.lab_resource_platform.billing.entity;
 
 import jakarta.persistence.*;
@@ -14,20 +13,16 @@ import java.util.List;
 @Table(
         name = "invoices",
         uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_invoice_institutions_period",
-                        columnNames = {
-                                "owner_institution_id",
-                                "partner_institution_id",
-                                "billing_year",
-                                "billing_month"
-                        }
-                )
+                @UniqueConstraint(name = "uk_invoice_number", columnNames = "invoice_number")
         },
         indexes = {
                 @Index(name = "idx_invoice_owner", columnList = "owner_institution_id"),
                 @Index(name = "idx_invoice_partner", columnList = "partner_institution_id"),
-                @Index(name = "idx_invoice_status", columnList = "status")
+                @Index(name = "idx_invoice_issuer", columnList = "issuer_institution_id"),
+                @Index(name = "idx_invoice_billed_institution", columnList = "billed_institution_id"),
+                @Index(name = "idx_invoice_department", columnList = "billed_department_id"),
+                @Index(name = "idx_invoice_status", columnList = "status"),
+                @Index(name = "idx_invoice_period", columnList = "period_start, period_end")
         }
 )
 @Getter
@@ -41,25 +36,53 @@ public class Invoice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "invoice_number", nullable = false, unique = true)
+    @Column(name = "invoice_number", nullable = false, unique = true, length = 40)
     private String invoiceNumber;
 
-    @Column(name = "owner_institution_id", nullable = false)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "invoice_type", length = 30)
+    private InvoiceType invoiceType;
+
+    @Column(name = "owner_institution_id")
     private Long ownerInstitutionId;
 
-    @Column(name = "partner_institution_id", nullable = false)
+    @Column(name = "partner_institution_id")
     private Long partnerInstitutionId;
 
-    @Column(name = "billing_year", nullable = false)
+    @Column(name = "issuer_institution_id")
+    private Long issuerInstitutionId;
+
+    @Column(name = "billed_institution_id")
+    private Long billedInstitutionId;
+
+    @Column(name = "billed_department_id")
+    private Long billedDepartmentId;
+
+    @Column(name = "billing_year")
     private Integer billingYear;
 
-    @Column(name = "billing_month", nullable = false)
+    @Column(name = "billing_month")
     private Integer billingMonth;
 
-    @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
+    @Column(name = "period_start")
+    private Instant periodStart;
+
+    @Column(name = "period_end")
+    private Instant periodEnd;
+
+    @Column(name = "subtotal", nullable = false, precision = 14, scale = 2)
     private BigDecimal subtotal;
 
-    @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
+    @Column(name = "tax_percentage", precision = 5, scale = 2)
+    private BigDecimal taxPercentage;
+
+    @Column(name = "tax_amount", precision = 14, scale = 2)
+    private BigDecimal taxAmount;
+
+    @Column(name = "total", precision = 14, scale = 2)
+    private BigDecimal total;
+
+    @Column(name = "total_amount", precision = 14, scale = 2)
     private BigDecimal totalAmount;
 
     @Enumerated(EnumType.STRING)
@@ -73,8 +96,17 @@ public class Invoice {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
+    @Column(name = "issued_at")
+    private Instant issuedAt;
+
     @Column(name = "paid_at")
     private Instant paidAt;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "created_by")
+    private Long createdBy;
 
     @OneToMany(
             mappedBy = "invoice",
@@ -99,16 +131,35 @@ public class Invoice {
         if (status == null) {
             status = InvoiceStatus.DRAFT;
         }
-        if (subtotal == null) {
-            subtotal = BigDecimal.ZERO;
+        if (subtotal == null) subtotal = BigDecimal.ZERO;
+        if (taxPercentage == null) taxPercentage = BigDecimal.ZERO;
+        if (taxAmount == null) taxAmount = BigDecimal.ZERO;
+        if (total == null && totalAmount != null) total = totalAmount;
+        if (totalAmount == null && total != null) totalAmount = total;
+        if (total == null) total = BigDecimal.ZERO;
+        if (totalAmount == null) totalAmount = total;
+
+        if (issuerInstitutionId == null && ownerInstitutionId != null) {
+            issuerInstitutionId = ownerInstitutionId;
         }
-        if (totalAmount == null) {
-            totalAmount = BigDecimal.ZERO;
+        if (ownerInstitutionId == null && issuerInstitutionId != null) {
+            ownerInstitutionId = issuerInstitutionId;
+        }
+        if (billedInstitutionId == null && partnerInstitutionId != null) {
+            billedInstitutionId = partnerInstitutionId;
+        }
+        if (partnerInstitutionId == null && billedInstitutionId != null) {
+            partnerInstitutionId = billedInstitutionId;
+        }
+        if (invoiceType == null) {
+            invoiceType = billedDepartmentId != null ? InvoiceType.INTERNAL_CHARGEBACK : InvoiceType.EXTERNAL;
         }
     }
 
     @PreUpdate
     protected void onUpdate() {
         updatedAt = Instant.now();
+        if (total == null && totalAmount != null) total = totalAmount;
+        if (totalAmount == null && total != null) totalAmount = total;
     }
 }

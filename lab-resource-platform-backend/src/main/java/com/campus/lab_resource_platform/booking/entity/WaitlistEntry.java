@@ -52,6 +52,9 @@ public class WaitlistEntry {
     @Column(name = "notified_at")
     private Instant notifiedAt;
 
+    @Column(name = "offer_expires_at")
+    private Instant offerExpiresAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

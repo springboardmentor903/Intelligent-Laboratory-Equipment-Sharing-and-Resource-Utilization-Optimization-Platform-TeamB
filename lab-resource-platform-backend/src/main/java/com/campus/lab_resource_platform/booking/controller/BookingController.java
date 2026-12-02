@@ -5,6 +5,7 @@ import com.campus.lab_resource_platform.booking.entity.Booking;
 import com.campus.lab_resource_platform.booking.entity.BookingStatus;
 import com.campus.lab_resource_platform.booking.repository.BookingRepository;
 import com.campus.lab_resource_platform.booking.service.BookingAutoScheduler;
+import com.campus.lab_resource_platform.booking.service.BookingOptimizationService;
 import com.campus.lab_resource_platform.booking.service.BookingService;
 import com.campus.lab_resource_platform.college.entity.College;
 import com.campus.lab_resource_platform.college.repository.CollegeRepository;
@@ -54,6 +55,7 @@ public class BookingController {
     private final BookingAutoScheduler bookingAutoScheduler;
     private final EquipmentRepository equipmentRepository;
     private final UtilizationRepository utilizationRepository;
+    private final BookingOptimizationService bookingOptimizationService;
 
     public BookingController(
             BookingService bookingService,
@@ -62,7 +64,8 @@ public class BookingController {
             CollegeRepository collegeRepository,
             BookingAutoScheduler bookingAutoScheduler,
             EquipmentRepository equipmentRepository,
-            UtilizationRepository utilizationRepository) {
+            UtilizationRepository utilizationRepository,
+            BookingOptimizationService bookingOptimizationService) {
         this.bookingService = bookingService;
         this.bookingRepository = bookingRepository;
         this.userRepository = userRepository;
@@ -70,6 +73,7 @@ public class BookingController {
         this.bookingAutoScheduler = bookingAutoScheduler;
         this.equipmentRepository = equipmentRepository;
         this.utilizationRepository = utilizationRepository;
+        this.bookingOptimizationService = bookingOptimizationService;
     }
 
     public record BookingListItemDto(
@@ -359,6 +363,14 @@ public class BookingController {
     /**
      * Recurring Booking creation endpoint (Milestone 2 - Task T4)
      */
+    @PostMapping("/recurring/preview")
+    public ResponseEntity<Map<String, Object>> previewRecurringBooking(
+            @Valid @RequestBody RecurringBookingRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(bookingService.previewRecurringBooking(request, authentication.getName()));
+    }
+
     @PostMapping("/recurring")
     public ResponseEntity<RecurringBookingResponse> createRecurringBooking(
             @Valid @RequestBody RecurringBookingRequest request,
@@ -377,6 +389,19 @@ public class BookingController {
         return ResponseEntity.ok(series);
     }
 
+    @RequestMapping(value = "/series/{recurrenceGroupId}/cancel", method = {RequestMethod.POST, RequestMethod.DELETE})
+    public ResponseEntity<List<BookingResponse>> cancelRecurringSeriesPost(
+            @PathVariable String recurrenceGroupId,
+            @RequestParam(required = false) String reason,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication authentication
+    ) {
+        String effectiveReason = reason != null ? reason
+                : (body != null && body.get("reason") != null ? body.get("reason") : "Recurring series cancelled");
+        List<BookingResponse> cancelled = bookingService.cancelRecurringSeries(recurrenceGroupId, effectiveReason, authentication.getName());
+        return ResponseEntity.ok(cancelled);
+    }
+
     @DeleteMapping("/series/{recurrenceGroupId}")
     public ResponseEntity<List<BookingResponse>> cancelRecurringSeries(
             @PathVariable String recurrenceGroupId,
@@ -385,6 +410,48 @@ public class BookingController {
     ) {
         List<BookingResponse> cancelled = bookingService.cancelRecurringSeries(recurrenceGroupId, reason, authentication.getName());
         return ResponseEntity.ok(cancelled);
+    }
+
+    @PostMapping("/series/{recurrenceGroupId}/approve")
+    public ResponseEntity<Map<String, Object>> approveRecurringSeries(
+            @PathVariable String recurrenceGroupId,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(bookingService.approveRecurringSeries(recurrenceGroupId, authentication.getName()));
+    }
+
+    @PostMapping("/series/{recurrenceGroupId}/reject")
+    public ResponseEntity<Map<String, Object>> rejectRecurringSeries(
+            @PathVariable String recurrenceGroupId,
+            @RequestBody(required = false) RejectBookingRequest request,
+            Authentication authentication
+    ) {
+        String reason = request != null ? request.getReason() : null;
+        return ResponseEntity.ok(bookingService.rejectRecurringSeries(recurrenceGroupId, reason, authentication.getName()));
+    }
+
+    @GetMapping("/pending-approval")
+    public ResponseEntity<Page<Map<String, Object>>> getPendingApprovals(
+            @RequestParam(required = false) Long equipmentId,
+            @RequestParam(required = false) Instant startDate,
+            @RequestParam(required = false) Instant endDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            Authentication authentication
+    ) {
+        Pageable pageable = PageRequest.of(page, size);
+        return ResponseEntity.ok(bookingService.getPendingApprovals(equipmentId, startDate, endDate, authentication.getName(), pageable));
+    }
+
+    @GetMapping("/suggestions")
+    public ResponseEntity<Map<String, Object>> getBookingSuggestions(
+            @RequestParam Long equipmentId,
+            @RequestParam(required = false) Instant startTime,
+            @RequestParam(required = false) Instant endTime,
+            Authentication authentication
+    ) {
+        String email = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(bookingOptimizationService.suggestAlternatives(equipmentId, startTime, endTime, email));
     }
 
     /** Student/researcher: get their own bookings, enriched with college name */

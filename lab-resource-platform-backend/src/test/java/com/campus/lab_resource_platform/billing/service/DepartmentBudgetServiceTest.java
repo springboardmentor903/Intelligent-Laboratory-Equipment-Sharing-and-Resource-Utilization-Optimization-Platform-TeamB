@@ -5,6 +5,7 @@ import com.campus.lab_resource_platform.billing.dto.DepartmentBudgetResponse;
 import com.campus.lab_resource_platform.billing.entity.BudgetStatus;
 import com.campus.lab_resource_platform.billing.entity.DepartmentBudget;
 import com.campus.lab_resource_platform.billing.entity.UsageCharge;
+import com.campus.lab_resource_platform.billing.repository.ChargebackRepository;
 import com.campus.lab_resource_platform.billing.repository.DepartmentBudgetRepository;
 import com.campus.lab_resource_platform.billing.repository.UsageChargeRepository;
 import com.campus.lab_resource_platform.common.exception.BadRequestException;
@@ -43,6 +44,9 @@ public class DepartmentBudgetServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ChargebackRepository chargebackRepository;
 
     @InjectMocks
     private DepartmentBudgetService budgetService;

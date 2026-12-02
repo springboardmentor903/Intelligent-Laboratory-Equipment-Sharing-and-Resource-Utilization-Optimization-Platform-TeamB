@@ -29,6 +29,8 @@ public class WaitlistResponse {
     private Long queuePosition;
     private Long convertedBookingId;
     private Instant notifiedAt;
+    private Instant offerExpiresAt;
+    private Long remainingOfferSeconds;
     private Instant createdAt;
 
     public static WaitlistResponse fromEntity(WaitlistEntry entity, Long queuePos) {
@@ -40,6 +42,12 @@ public class WaitlistResponse {
             colId = entity.getEquipment().getCollegeId() != null
                     ? entity.getEquipment().getCollegeId()
                     : entity.getEquipment().getInstitutionId();
+        }
+
+        Long remainingSeconds = null;
+        if (entity.getStatus() == WaitlistStatus.OFFERED && entity.getOfferExpiresAt() != null) {
+            long diff = java.time.Duration.between(Instant.now(), entity.getOfferExpiresAt()).getSeconds();
+            remainingSeconds = Math.max(0L, diff);
         }
 
         return WaitlistResponse.builder()
@@ -59,6 +67,8 @@ public class WaitlistResponse {
                 .queuePosition(queuePos)
                 .convertedBookingId(entity.getConvertedBookingId())
                 .notifiedAt(entity.getNotifiedAt())
+                .offerExpiresAt(entity.getOfferExpiresAt())
+                .remainingOfferSeconds(remainingSeconds)
                 .createdAt(entity.getCreatedAt())
                 .build();
     }

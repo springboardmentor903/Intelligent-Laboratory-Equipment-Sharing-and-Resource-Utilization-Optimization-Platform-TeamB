@@ -75,7 +75,12 @@ function StudentBookingHistoryPage() {
   const [sessionActionId, setSessionActionId] = useState(null);
   const [cancelError, setCancelError] = useState(null);
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [waitlistStatusFilter, setWaitlistStatusFilter] = useState("ALL");
   const [leavingWaitlistId, setLeavingWaitlistId] = useState(null);
+  const [acceptOfferEntry, setAcceptOfferEntry] = useState(null);
+  const [acceptPurpose, setAcceptPurpose] = useState("");
+  const [offerActionLoading, setOfferActionLoading] = useState(false);
+  const [tickSeconds, setTickSeconds] = useState(0);
 
   useEffect(() => {
     setSearchPlaceholder("Search your reservations by equipment, purpose, status...");
@@ -133,6 +138,8 @@ function StudentBookingHistoryPage() {
     fetchWaitlist();
 
     const interval = setInterval(fetchBookingsQuietly, 10000);
+    const countdownTimer = setInterval(() => setTickSeconds((s) => s + 1), 1000);
+    const waitlistPoll = setInterval(fetchWaitlist, 60000);
     let ws = null;
     try {
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -144,19 +151,41 @@ function StudentBookingHistoryPage() {
 
     return () => {
       clearInterval(interval);
+      clearInterval(countdownTimer);
+      clearInterval(waitlistPoll);
       if (ws) ws.close();
     };
   }, [fetchBookings, fetchWaitlist, fetchBookingsQuietly]);
 
-  async function handleCancel(bookingId) {
-    if (!window.confirm("Are you sure you want to cancel this booking?"))
+  async function handleCancel(booking) {
+    const bookingId = typeof booking === "object" ? booking.id : booking;
+    const isSeries = typeof booking === "object" && booking.isRecurring && booking.recurrenceGroupId;
+
+    let cancelWholeSeries = false;
+    if (isSeries) {
+      cancelWholeSeries = window.confirm(
+        "This booking belongs to a recurring series.\nClick OK to cancel ALL future bookings in the series, or Cancel to choose cancelling only this booking."
+      );
+      if (!cancelWholeSeries && !window.confirm("Cancel ONLY this single booking?")) {
+        return;
+      }
+    } else if (!window.confirm("Are you sure you want to cancel this booking?")) {
       return;
+    }
+
     setCancellingId(bookingId);
     setCancelError(null);
     try {
-      await api.post(`/api/bookings/${bookingId}/cancel`);
+      if (cancelWholeSeries) {
+        await api.post(`/api/bookings/series/${booking.recurrenceGroupId}/cancel`, {
+          reason: "Cancelled recurring series by student",
+        });
+        toast.success("Recurring booking series cancelled.");
+      } else {
+        await api.post(`/api/bookings/${bookingId}/cancel`);
+        toast.success("Booking cancelled successfully.");
+      }
       await fetchBookings();
-      toast.success("Booking cancelled successfully.");
     } catch (err) {
       const msg = err?.response?.data?.message || "Failed to cancel booking. Please try again.";
       setCancelError(msg);
@@ -204,8 +233,8 @@ function StudentBookingHistoryPage() {
     if (!window.confirm("Are you sure you want to leave this waitlist?")) return;
     setLeavingWaitlistId(id);
     try {
-      await api.delete(`/api/waitlist/${id}`);
-      setWaitlist((prev) => prev.filter((w) => w.id !== id));
+      await api.post(`/api/waitlist/${id}/cancel`);
+      await fetchWaitlist();
       toast.success("Removed from waitlist.");
     } catch {
       toast.error("Failed to leave waitlist.");
@@ -214,9 +243,50 @@ function StudentBookingHistoryPage() {
     }
   }
 
+  async function handleAcceptOfferSubmit(e) {
+    e.preventDefault();
+    if (!acceptOfferEntry || !acceptPurpose.trim()) return;
+    setOfferActionLoading(true);
+    try {
+      const res = await api.post(`/api/waitlist/${acceptOfferEntry.id}/accept`, {
+        purpose: acceptPurpose.trim(),
+      });
+      toast.success(`Offer accepted! Booking #${res.data?.id} created (${res.data?.status}).`);
+      setAcceptOfferEntry(null);
+      setAcceptPurpose("");
+      await Promise.all([fetchWaitlist(), fetchBookings()]);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to accept waitlist offer.");
+    } finally {
+      setOfferActionLoading(false);
+    }
+  }
+
+  async function handleDeclineOffer(entry) {
+    if (!window.confirm(`Decline waitlist offer for ${entry.equipmentName}?`)) return;
+    setOfferActionLoading(true);
+    try {
+      await api.post(`/api/waitlist/${entry.id}/decline`);
+      toast.info("Waitlist offer declined.");
+      await fetchWaitlist();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to decline offer.");
+    } finally {
+      setOfferActionLoading(false);
+    }
+  }
+
   const activeWaitlists = waitlist.filter(
-    (w) => w.status === "WAITING"
+    (w) => w.status === "WAITING" || w.status === "OFFERED"
   );
+  const offeredWaitlists = waitlist.filter((w) => w.status === "OFFERED");
+  const filteredWaitlists = waitlist
+    .filter((w) => waitlistStatusFilter === "ALL" || w.status === waitlistStatusFilter)
+    .sort((a, b) => {
+      if (a.status === "OFFERED" && b.status !== "OFFERED") return -1;
+      if (b.status === "OFFERED" && a.status !== "OFFERED") return 1;
+      return 0;
+    });
 
   // Compute stats
   const stats = {
@@ -516,7 +586,7 @@ function StudentBookingHistoryPage() {
                           type="button"
                           className="bh-cancel-btn"
                           disabled={isCancelling}
-                          onClick={() => handleCancel(booking.id)}
+                          onClick={() => handleCancel(booking)}
                         >
                           {isCancelling ? "Cancelling…" : "Cancel Reservation"}
                         </button>
@@ -531,10 +601,30 @@ function StudentBookingHistoryPage() {
       ) : (
         /* Waitlist Tab */
         <div className="bh-waitlist-section">
-          {activeWaitlists.length === 0 ? (
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "14px", alignItems: "center" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "#475569" }}>Filter Waitlist:</span>
+            {["ALL", "OFFERED", "WAITING", "ACCEPTED", "DECLINED", "EXPIRED", "CANCELLED"].map((st) => (
+              <button
+                key={st}
+                type="button"
+                className={`bh-filter-pill ${waitlistStatusFilter === st ? "active" : ""}`}
+                onClick={() => setWaitlistStatusFilter(st)}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          {offeredWaitlists.length > 0 && (
+            <div style={{ padding: "12px 16px", background: "#fefce8", border: "1px solid #fde047", borderRadius: "10px", marginBottom: "14px", color: "#854d0e" }}>
+              <strong>{offeredWaitlists.length} active waitlist offer(s) ready!</strong> Accept before the timer expires to lock in your booking.
+            </div>
+          )}
+
+          {filteredWaitlists.length === 0 ? (
             <div className="bh-empty">
               <div className="bh-empty-icon">⏳</div>
-              <h3>No active waitlist entries</h3>
+              <h3>No waitlist entries match this filter</h3>
               <p>
                 When equipment you want to use is fully booked, you can join
                 its waitlist to be queued for next availability.
@@ -542,8 +632,14 @@ function StudentBookingHistoryPage() {
             </div>
           ) : (
             <div className="bh-list">
-              {activeWaitlists.map((w) => (
-                <div key={w.id} className="bh-card waitlist-card">
+              {filteredWaitlists.map((w) => {
+                const remSec = w.remainingOfferSeconds != null ? Math.max(0, w.remainingOfferSeconds - tickSeconds) : null;
+                const minsLeft = remSec != null ? Math.floor(remSec / 60) : null;
+                const secsLeft = remSec != null ? remSec % 60 : null;
+                const isOffered = w.status === "OFFERED";
+                const isActive = w.status === "WAITING" || w.status === "OFFERED";
+                return (
+                <div key={w.id} className="bh-card waitlist-card" style={isOffered ? { borderColor: "#f59e0b", background: "#fffbeb" } : {}}>
                   <div className="bh-card-header">
                     <div>
                       <h3 className="bh-equipment-name">
@@ -556,7 +652,11 @@ function StudentBookingHistoryPage() {
                       )}
                     </div>
                     <span className="bh-status-pill status-waitlist">
-                      Position #{w.queuePosition}
+                      {w.status === "WAITING"
+                        ? `WAITING · Position #${w.queuePosition}`
+                        : isOffered && remSec != null
+                          ? `OFFERED · ${minsLeft}m ${String(secsLeft).padStart(2, "0")}s left`
+                          : w.status}
                     </span>
                   </div>
 
@@ -578,6 +678,11 @@ function StudentBookingHistoryPage() {
                         </span>
                       </div>
                     </div>
+                    {isOffered && w.offerExpiresAt && (
+                      <p style={{ fontSize: "0.82rem", color: "#b45309", marginTop: "6px" }}>
+                        <strong>Offer expires at:</strong> {formatDateTime(w.offerExpiresAt)}
+                      </p>
+                    )}
                     {w.purpose && (
                       <p className="bh-purpose">
                         <strong>Purpose:</strong> {w.purpose}
@@ -585,20 +690,78 @@ function StudentBookingHistoryPage() {
                     )}
                   </div>
 
-                  <div className="bh-card-footer">
-                    <button
-                      type="button"
-                      className="bh-cancel-btn"
-                      disabled={leavingWaitlistId === w.id}
-                      onClick={() => handleLeaveWaitlist(w.id)}
-                    >
-                      {leavingWaitlistId === w.id
-                        ? "Leaving..."
-                        : "Leave Waitlist"}
-                    </button>
-                  </div>
+                  {isActive && (
+                    <div className="bh-card-footer" style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      {isOffered && (
+                        <>
+                          <button
+                            type="button"
+                            className="bh-checkin-btn"
+                            disabled={offerActionLoading || remSec === 0}
+                            onClick={() => {
+                              setAcceptOfferEntry(w);
+                              setAcceptPurpose(w.purpose || "");
+                            }}
+                          >
+                            Accept Offer
+                          </button>
+                          <button
+                            type="button"
+                            className="bh-cancel-btn"
+                            disabled={offerActionLoading}
+                            onClick={() => handleDeclineOffer(w)}
+                          >
+                            Decline Offer
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="bh-cancel-btn"
+                        disabled={leavingWaitlistId === w.id}
+                        onClick={() => handleLeaveWaitlist(w.id)}
+                      >
+                        {leavingWaitlistId === w.id
+                          ? "Leaving..."
+                          : "Leave Waitlist"}
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
+            </div>
+          )}
+
+          {acceptOfferEntry && (
+            <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+              <form onSubmit={handleAcceptOfferSubmit} style={{ background: "#fff", borderRadius: "12px", padding: "20px", maxWidth: "460px", width: "92%" }}>
+                <h3 style={{ marginTop: 0 }}>Accept Waitlist Offer</h3>
+                <p style={{ fontSize: "0.88rem", color: "#475569" }}>
+                  <strong>{acceptOfferEntry.equipmentName}</strong><br />
+                  {formatDateTime(acceptOfferEntry.desiredStartTime)} → {formatDateTime(acceptOfferEntry.desiredEndTime)}
+                </p>
+                <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px" }}>
+                  Booking Purpose (Required, max 500 chars)
+                </label>
+                <textarea
+                  value={acceptPurpose}
+                  onChange={(e) => setAcceptPurpose(e.target.value)}
+                  maxLength={500}
+                  required
+                  rows={3}
+                  style={{ width: "100%", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", marginBottom: "14px" }}
+                  placeholder="Enter research/experiment purpose..."
+                />
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                  <button type="button" className="bh-cancel-btn" onClick={() => setAcceptOfferEntry(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="bh-checkin-btn" disabled={offerActionLoading || !acceptPurpose.trim()}>
+                    {offerActionLoading ? "Confirming..." : "Confirm Booking"}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
         </div>

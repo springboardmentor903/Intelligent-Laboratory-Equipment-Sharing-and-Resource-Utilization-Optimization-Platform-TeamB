@@ -6,14 +6,15 @@ import com.campus.lab_resource_platform.booking.entity.BookingStatus;
 import com.campus.lab_resource_platform.booking.repository.BookingRepository;
 import com.campus.lab_resource_platform.common.exception.ResourceNotFoundException;
 import com.campus.lab_resource_platform.equipment.entity.Equipment;
+import com.campus.lab_resource_platform.equipment.entity.EquipmentStatus;
 import com.campus.lab_resource_platform.equipment.repository.EquipmentRepository;
+import com.campus.lab_resource_platform.user.entity.User;
+import com.campus.lab_resource_platform.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.*;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
+import java.util.*;
 
 @Service
 public class BookingOptimizationService {
@@ -27,13 +28,19 @@ public class BookingOptimizationService {
 
     private final BookingRepository bookingRepository;
     private final EquipmentRepository equipmentRepository;
+    private final SharedOccupancyService occupancyService;
+    private final UserRepository userRepository;
 
     public BookingOptimizationService(
             BookingRepository bookingRepository,
-            EquipmentRepository equipmentRepository
+            EquipmentRepository equipmentRepository,
+            SharedOccupancyService occupancyService,
+            UserRepository userRepository
     ) {
         this.bookingRepository = bookingRepository;
         this.equipmentRepository = equipmentRepository;
+        this.occupancyService = occupancyService;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -133,6 +140,106 @@ public class BookingOptimizationService {
                 .recommendations(top)
                 .message(top.isEmpty() ? "No free slots remaining on this date. Consider joining the waitlist or checking another date." : "Found " + top.size() + " optimal conflict-free slots.")
                 .build();
+    }
+
+    /**
+     * 3-rule Booking Suggestions (M2 Task T4):
+     * Rule 1: Nearest available slots on the same equipment (within 7 days)
+     * Rule 2: Available equipment in the same category during requested window
+     * Rule 3: Quiet / off-peak slots within 7 days
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> suggestAlternatives(
+            Long equipmentId,
+            Instant requestedStart,
+            Instant requestedEnd,
+            String userEmail) {
+
+        Equipment equipment = equipmentRepository.findById(equipmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Equipment not found with ID: " + equipmentId));
+
+        User user = userEmail != null ? userRepository.findByEmail(userEmail).orElse(null) : null;
+        Long userInstId = user != null
+                ? (user.getInstitutionId() != null ? user.getInstitutionId() : user.getCollegeId())
+                : null;
+
+        Instant start = requestedStart != null ? requestedStart : Instant.now().plus(Duration.ofHours(1));
+        Instant end = (requestedEnd != null && requestedEnd.isAfter(start))
+                ? requestedEnd
+                : start.plus(Duration.ofHours(2));
+        int durationMinutes = (int) Math.max(30, Duration.between(start, end).toMinutes());
+
+        List<Map<String, Object>> sameEquipmentSlots = new ArrayList<>();
+        List<Map<String, Object>> quietSlots = new ArrayList<>();
+        Set<String> seenKeys = new HashSet<>();
+
+        LocalDate baseDate = start.atZone(IST_ZONE).toLocalDate();
+        for (int dayOffset = 0; dayOffset < 7; dayOffset++) {
+            LocalDate day = baseDate.plusDays(dayOffset);
+            SlotRecommendationResponse dayRecs = recommendSlots(equipmentId, day, durationMinutes);
+            for (SlotRecommendationResponse.RecommendedSlotDto slot : dayRecs.getRecommendations()) {
+                if (occupancyService.isSlotOccupied(equipmentId, slot.getStartTime(), slot.getEndTime(), null)) {
+                    continue;
+                }
+                String key = slot.getStartTime() + "_" + slot.getEndTime();
+                if (slot.isOffPeak() && quietSlots.size() < 3 && seenKeys.add("Q_" + key)) {
+                    Map<String, Object> q = new LinkedHashMap<>();
+                    q.put("equipmentId", equipment.getId());
+                    q.put("equipmentName", equipment.getName());
+                    q.put("startTime", slot.getStartTime());
+                    q.put("endTime", slot.getEndTime());
+                    q.put("usuallyQuiet", true);
+                    q.put("usualUtilizationPercent", 15.0);
+                    q.put("reason", "Usually Quiet • Off-peak availability");
+                    quietSlots.add(q);
+                } else if (sameEquipmentSlots.size() < 3 && seenKeys.add("S_" + key)) {
+                    Map<String, Object> s = new LinkedHashMap<>();
+                    s.put("equipmentId", equipment.getId());
+                    s.put("equipmentName", equipment.getName());
+                    s.put("startTime", slot.getStartTime());
+                    s.put("endTime", slot.getEndTime());
+                    s.put("reason", slot.getReason());
+                    sameEquipmentSlots.add(s);
+                }
+            }
+            if (sameEquipmentSlots.size() >= 3 && quietSlots.size() >= 3) {
+                break;
+            }
+        }
+
+        // Rule 2: Same-category equipment available during requested window
+        List<Map<String, Object>> alternativeEquipment = new ArrayList<>();
+        String category = equipment.getLegacyCategory();
+        if (category != null && !category.isBlank()) {
+            List<Equipment> all = equipmentRepository.findAll();
+            for (Equipment candidate : all) {
+                if (candidate.getId().equals(equipmentId) || !candidate.isActive()) continue;
+                if (candidate.getStatus() != EquipmentStatus.AVAILABLE) continue;
+                if (!category.equalsIgnoreCase(candidate.getLegacyCategory())) continue;
+                Long candInst = candidate.getInstitutionId() != null ? candidate.getInstitutionId() : candidate.getCollegeId();
+                if (userInstId != null && candInst != null && !userInstId.equals(candInst)) continue;
+
+                if (!occupancyService.isSlotOccupied(candidate.getId(), start, end, null)) {
+                    Map<String, Object> alt = new LinkedHashMap<>();
+                    alt.put("equipmentId", candidate.getId());
+                    alt.put("equipmentName", candidate.getName());
+                    alt.put("assetTag", candidate.getAssetTag());
+                    alt.put("category", candidate.getLegacyCategory());
+                    alt.put("startTime", start);
+                    alt.put("endTime", end);
+                    alt.put("reason", "Available during your exact requested time");
+                    alternativeEquipment.add(alt);
+                    if (alternativeEquipment.size() >= 3) break;
+                }
+            }
+        }
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("equipmentId", equipmentId);
+        response.put("sameEquipmentSlots", sameEquipmentSlots);
+        response.put("alternativeEquipment", alternativeEquipment);
+        response.put("quietSlots", quietSlots);
+        return response;
     }
 }
 

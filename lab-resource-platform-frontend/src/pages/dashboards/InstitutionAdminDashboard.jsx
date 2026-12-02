@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../services/api";
 import DashboardHeader from "../../components/dashboard/DashboardHeader";
@@ -318,6 +327,25 @@ export default function InstitutionAdminDashboard() {
                   <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Bilateral MOUs in effect</span>
                 </div>
               </div>
+              {agreements.length > 0 && (
+                <div style={{ width: "100%", height: 190, marginTop: "16px" }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={agreements.slice(0, 6).map((a) => ({
+                        name: a.partnerInstitutionName || `Partner #${a.partnerInstitutionId || a.id}`,
+                        rate: Number(a.hourlyRate || a.discountRatePercent || 0),
+                      }))}
+                      margin={{ top: 6, right: 16, left: -10, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="rate" name="Agreed Rate / Discount" fill="#0d9488" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </DashboardSection>
           </div>
 
