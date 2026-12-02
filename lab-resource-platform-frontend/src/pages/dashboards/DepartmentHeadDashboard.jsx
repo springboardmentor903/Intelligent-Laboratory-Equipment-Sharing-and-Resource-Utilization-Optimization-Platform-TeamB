@@ -43,7 +43,7 @@ export default function DepartmentHeadDashboard() {
         api.get("/api/equipment"),
         api.get("/api/bookings"),
         api.get("/api/sharing/agreements"),
-        api.get("/api/sharing/access-requests"),
+        api.get("/api/sharing/access-requests/department", { params: { page: 0, size: 100 } }),
       ]);
 
       let equipList = [];

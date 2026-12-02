@@ -34,6 +34,10 @@ export default function AccountSettings() {
                 </div>
 
                 <div className="settings-actions">
+                    <Link to="/dashboard/notifications?tab=preferences" className="profile-button profile-secondary-button">
+                        Notification Preferences
+                    </Link>
+
                     <Link to="/dashboard/profile" className="profile-button profile-secondary-button">
                         Back to Profile
                     </Link>

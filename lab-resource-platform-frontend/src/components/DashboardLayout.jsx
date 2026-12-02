@@ -349,26 +349,6 @@ function DashboardLayout() {
           />
         )}
 
-        <aside
-          className={`sidebar ${sidebarCollapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}
-          aria-label="Workspace Navigation"
-        >
-          <nav className="sidebar-nav">
-            {isSystemAdmin ? (
-              <>
-                <p className="sidebar-section-label">OVERVIEW</p>
-
-                <NavLink
-                  to="/dashboard/admin"
-                  end
-                  className={({ isActive }) =>
-                    `sidebar-nav-item ${isActive ? "active" : ""}`
-                  }
-                  onClick={() => setMobileOpen(false)}
-                  aria-hidden="true"
-              />
-          )}
-
           {/* Deep Navy Enterprise Sidebar */}
           <aside
               className={`sidebar ${
@@ -828,8 +808,6 @@ function DashboardLayout() {
                           </NavLink>
                         </>
                     )}
-                  </>
-                )}
 
                 {/* Reports - Available to all staff roles, including technicians */}
                 <p className="sidebar-section-label">REPORTING</p>

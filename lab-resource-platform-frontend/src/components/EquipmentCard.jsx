@@ -193,7 +193,12 @@ export default function EquipmentCard({
         <div className="eq-card-right">
           <div className="eq-card-rate-block">
             <span className="eq-card-rate-label">{maxHours} hrs max per session</span>
-            {mode === "staff" && <div className="eq-card-rate-value">₹{hourlyRate}<span style={{ fontSize: "0.75rem", fontWeight: 500, color: "#64748b" }}>/hr</span></div>}
+            {(mode === "staff" || mode === "discovery") && (
+              <div className="eq-card-rate-value">
+                ₹{hourlyRate}
+                <span style={{ fontSize: "0.75rem", fontWeight: 500, color: "#64748b" }}>/hr</span>
+              </div>
+            )}
           </div>
 
           <div className="eq-card-icon-actions">

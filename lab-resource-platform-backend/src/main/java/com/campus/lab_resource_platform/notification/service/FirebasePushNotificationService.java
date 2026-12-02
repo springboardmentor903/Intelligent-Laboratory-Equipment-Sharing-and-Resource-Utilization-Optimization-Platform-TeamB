@@ -17,6 +17,8 @@ import com.google.firebase.messaging.SendResponse;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +40,7 @@ public class FirebasePushNotificationService {
     public FirebasePushNotificationService(
             NotificationDeviceTokenRepository tokenRepository,
             NotificationDeliveryRepository deliveryRepository,
-            FirebaseApp firebaseApp) {
+            @Autowired(required = false) @Nullable FirebaseApp firebaseApp) {
         this.tokenRepository = tokenRepository;
         this.deliveryRepository = deliveryRepository;
         this.firebaseApp = firebaseApp;
@@ -53,6 +55,11 @@ public class FirebasePushNotificationService {
         }
 
         if (delivery.getAttemptCount() >= MAX_ATTEMPTS) {
+            return;
+        }
+
+        if (firebaseApp == null) {
+            markSkipped(delivery, "Firebase push is not configured.");
             return;
         }
 

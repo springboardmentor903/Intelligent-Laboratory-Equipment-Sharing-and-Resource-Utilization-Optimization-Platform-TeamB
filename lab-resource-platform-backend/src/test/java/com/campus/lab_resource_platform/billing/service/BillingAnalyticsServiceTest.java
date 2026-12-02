@@ -4,6 +4,7 @@ import com.campus.lab_resource_platform.billing.dto.DepartmentAllocationResponse
 import com.campus.lab_resource_platform.billing.dto.EquipmentCostAnalyticsResponse;
 import com.campus.lab_resource_platform.billing.entity.ChargeType;
 import com.campus.lab_resource_platform.billing.entity.UsageCharge;
+import com.campus.lab_resource_platform.billing.repository.ChargebackRepository;
 import com.campus.lab_resource_platform.billing.repository.UsageChargeRepository;
 import com.campus.lab_resource_platform.department.entity.Department;
 import com.campus.lab_resource_platform.department.repository.DepartmentRepository;
@@ -48,6 +49,9 @@ public class BillingAnalyticsServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ChargebackRepository chargebackRepository;
 
     @InjectMocks
     private BillingAnalyticsService billingAnalyticsService;

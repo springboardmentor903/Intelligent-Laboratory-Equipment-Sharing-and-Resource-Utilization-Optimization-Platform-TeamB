@@ -1,4 +1,3 @@
-
 package com.campus.lab_resource_platform.billing.service;
 
 import com.campus.lab_resource_platform.billing.dto.InvoiceDetailResponse;
@@ -12,14 +11,11 @@ import org.springframework.stereotype.Service;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
-import java.time.ZoneId;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
 @Service
 public class InvoicePdfExportService {
-
-    private static final ZoneId PLATFORM_ZONE =
-            ZoneId.of("Asia/Kolkata");
 
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("dd-MMM-yyyy");
@@ -74,33 +70,20 @@ public class InvoicePdfExportService {
             metadata.setWidthPercentage(100);
             metadata.setWidths(new float[]{50, 50});
 
-            addInfo(metadata, "Invoice Type",
-                    invoice.getInvoiceType());
-
-            addInfo(metadata, "Status",
-                    invoice.getStatus());
-
-            addInfo(metadata, "Invoice Date",
-                    formatDate(invoice.getCreatedAt()));
-
-            addInfo(metadata, "Due Date",
-                    invoice.getDueDate() != null
-                            ? invoice.getDueDate().format(DATE_FORMAT)
-                            : "-");
+            addInfo(metadata, "Status", invoice.getStatus());
 
             addInfo(metadata, "Billing Period",
-                    formatDate(invoice.getPeriodStart())
-                            + " to "
-                            + formatDate(invoice.getPeriodEnd()));
+                    invoice.getBillingYear() != null && invoice.getBillingMonth() != null
+                            ? String.format("%04d-%02d", invoice.getBillingYear(), invoice.getBillingMonth())
+                            : "-");
 
-            addInfo(metadata, "Issuer Institution ID",
-                    invoice.getIssuerInstitutionId());
+            addInfo(metadata, "Invoice Date", formatDate(invoice.getInvoiceDate()));
 
-            addInfo(metadata, "Billed Institution ID",
-                    invoice.getBilledInstitutionId());
+            addInfo(metadata, "Due Date", formatDate(invoice.getDueDate()));
 
-            addInfo(metadata, "Billed Department ID",
-                    invoice.getBilledDepartmentId());
+            addInfo(metadata, "Owner Institution ID", invoice.getOwnerInstitutionId());
+
+            addInfo(metadata, "Partner Institution ID", invoice.getPartnerInstitutionId());
 
             document.add(metadata);
             document.add(new Paragraph(" "));
@@ -113,23 +96,23 @@ public class InvoicePdfExportService {
 
             document.add(itemsTitle);
 
-            PdfPTable itemsTable = new PdfPTable(4);
+            PdfPTable itemsTable = new PdfPTable(5);
             itemsTable.setWidthPercentage(100);
-            itemsTable.setWidths(new float[]{15, 25, 30, 30});
+            itemsTable.setWidths(new float[]{12, 42, 14, 16, 16});
             itemsTable.setHeaderRows(1);
 
             addHeader(itemsTable, "Item ID");
-            addHeader(itemsTable, "Booking ID");
-            addHeader(itemsTable, "Equipment ID");
+            addHeader(itemsTable, "Description");
+            addHeader(itemsTable, "Minutes");
+            addHeader(itemsTable, "Rate");
             addHeader(itemsTable, "Amount");
 
             if (details.getItems() != null) {
-
                 for (InvoiceItemResponse item : details.getItems()) {
-
                     addCell(itemsTable, item.getId());
-                    addCell(itemsTable, item.getBookingId());
-                    addCell(itemsTable, item.getEquipmentId());
+                    addCell(itemsTable, item.getDescription());
+                    addCell(itemsTable, item.getUsedMinutes());
+                    addCell(itemsTable, item.getHourlyRate());
                     addCell(itemsTable, item.getAmount());
                 }
             }
@@ -143,10 +126,7 @@ public class InvoicePdfExportService {
             totals.setWidths(new float[]{60, 40});
 
             addTotal(totals, "Subtotal", invoice.getSubtotal());
-            addTotal(totals,
-                    "Tax (" + invoice.getTaxPercentage() + "%)",
-                    invoice.getTaxAmount());
-            addTotal(totals, "Grand Total", invoice.getTotal());
+            addTotal(totals, "Grand Total", invoice.getTotalAmount());
 
             document.add(totals);
 
@@ -171,63 +151,43 @@ public class InvoicePdfExportService {
     }
 
     private void addInfo(PdfPTable table, String label, Object value) {
-
         PdfPCell cell = new PdfPCell();
-
         cell.setBackgroundColor(LIGHT);
         cell.setPadding(8);
-
         cell.addElement(new Paragraph(label, SECTION));
         cell.addElement(new Paragraph(
                 value != null ? value.toString() : "-", NORMAL));
-
         table.addCell(cell);
     }
 
     private void addHeader(PdfPTable table, String value) {
-
-        PdfPCell cell = new PdfPCell(
-                new Phrase(value, HEADER_FONT));
-
+        PdfPCell cell = new PdfPCell(new Phrase(value, HEADER_FONT));
         cell.setBackgroundColor(HEADER);
         cell.setPadding(7);
-
         table.addCell(cell);
     }
 
     private void addCell(PdfPTable table, Object value) {
-
         PdfPCell cell = new PdfPCell(
                 new Phrase(value != null ? value.toString() : "-", NORMAL));
-
         cell.setPadding(7);
         table.addCell(cell);
     }
 
-    private void addTotal(
-            PdfPTable table, String label, Object value) {
-
-        PdfPCell labelCell =
-                new PdfPCell(new Phrase(label, NORMAL));
-
+    private void addTotal(PdfPTable table, String label, Object value) {
+        PdfPCell labelCell = new PdfPCell(new Phrase(label, NORMAL));
         labelCell.setPadding(8);
         table.addCell(labelCell);
 
-        PdfPCell valueCell =
-                new PdfPCell(new Phrase(
-                        value != null ? value.toString() : "-",
-                        TOTAL_FONT));
-
+        PdfPCell valueCell = new PdfPCell(new Phrase(
+                value != null ? value.toString() : "-",
+                TOTAL_FONT));
         valueCell.setPadding(8);
         valueCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-
         table.addCell(valueCell);
     }
 
-    private String formatDate(java.time.Instant instant) {
-
-        return instant != null
-                ? DATE_FORMAT.format(instant.atZone(PLATFORM_ZONE))
-                : "-";
+    private String formatDate(LocalDate date) {
+        return date != null ? date.format(DATE_FORMAT) : "-";
     }
 }

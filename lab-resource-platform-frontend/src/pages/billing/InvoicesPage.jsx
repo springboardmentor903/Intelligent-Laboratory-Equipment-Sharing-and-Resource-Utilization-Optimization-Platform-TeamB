@@ -13,6 +13,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import api from "../../services/api";
+import { useAuth } from "../../context/AuthContext";
 
 const BASE_URL = "/api/billing/invoices";
 
@@ -62,6 +63,8 @@ function StatusBadge({ invoice }) {
 }
 
 export default function InvoicesPage() {
+  const { user } = useAuth();
+  const institutionId = user?.institutionId || user?.collegeId;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [tab, setTab] = useState(
@@ -86,7 +89,9 @@ export default function InvoicesPage() {
           ? `${BASE_URL}/issued`
           : `${BASE_URL}/received`;
 
-      const response = await api.get(endpoint);
+      const response = await api.get(endpoint, {
+        params: institutionId ? { institutionId } : undefined,
+      });
 
       const data = response.data;
       setInvoices(Array.isArray(data) ? data : data?.content || []);
@@ -100,7 +105,7 @@ export default function InvoicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [tab, institutionId]);
 
   useEffect(() => {
     loadInvoices();
