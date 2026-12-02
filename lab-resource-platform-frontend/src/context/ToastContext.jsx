@@ -1,90 +1,101 @@
+
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useCallback, useMemo } from "react";
-import { FiCheck, FiX, FiAlertTriangle, FiInfo } from "react-icons/fi";
+import {
+  createContext,
+  useContext,
+  useCallback,
+  useMemo,
+} from "react";
+
+import { toast, ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 const ToastContext = createContext(null);
 
-let toastIdCounter = 0;
-
 export function ToastProvider({ children }) {
-  const [toasts, setToasts] = useState([]);
-
-  const removeToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+  const success = useCallback((message, duration = 4000) => {
+    if (message) {
+      toast.success(message, { autoClose: duration });
+    }
   }, []);
 
-  const addToast = useCallback(
-    (message, type = "info", duration = 4000) => {
-      if (!message) return;
+  const error = useCallback((message, duration = 4000) => {
+    if (message) {
+      toast.error(message, { autoClose: duration });
+    }
+  }, []);
 
-      // Prevent duplicate stacked notifications with the same message
-      setToasts((prev) => {
-        if (prev.some((t) => t.message === message)) {
-          return prev;
-        }
+  const warning = useCallback((message, duration = 4000) => {
+    if (message) {
+      toast.warning(message, { autoClose: duration });
+    }
+  }, []);
 
-        const id = ++toastIdCounter;
-        const newToast = { id, message, type, duration };
+  const info = useCallback((message, duration = 4000) => {
+    if (message) {
+      toast.info(message, { autoClose: duration });
+    }
+  }, []);
 
-        if (duration > 0) {
-          setTimeout(() => {
-            removeToast(id);
-          }, duration);
-        }
+  const addToast = useCallback((message, type = "info", duration = 4000) => {
+    if (!message) return;
 
-        return [...prev, newToast];
-      });
-    },
-    [removeToast]
-  );
+    const options = { autoClose: duration };
 
-  const success = useCallback((msg, duration) => addToast(msg, "success", duration), [addToast]);
-  const error = useCallback((msg, duration) => addToast(msg, "error", duration), [addToast]);
-  const warning = useCallback((msg, duration) => addToast(msg, "warning", duration), [addToast]);
-  const info = useCallback((msg, duration) => addToast(msg, "info", duration), [addToast]);
+    switch (type) {
+      case "success":
+        toast.success(message, options);
+        break;
+      case "error":
+        toast.error(message, options);
+        break;
+      case "warning":
+        toast.warning(message, options);
+        break;
+      default:
+        toast.info(message, options);
+    }
+  }, []);
+
+  const removeToast = useCallback((id) => {
+    toast.dismiss(id);
+  }, []);
 
   const value = useMemo(
-    () => ({ addToast, removeToast, success, error, warning, info }),
+    () => ({
+      addToast,
+      removeToast,
+      success,
+      error,
+      warning,
+      info,
+    }),
     [addToast, removeToast, success, error, warning, info]
   );
 
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <aside className="toast-container" aria-label="Notifications" role="region">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={`toast-item toast-${toast.type}`}
-            role="alert"
-          >
-            <div className="toast-icon" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center" }}>
-              {toast.type === "success" && <FiCheck size={16} />}
-              {toast.type === "error" && <FiX size={16} />}
-              {toast.type === "warning" && <FiAlertTriangle size={16} />}
-              {toast.type === "info" && <FiInfo size={16} />}
-            </div>
-            <div className="toast-message">{toast.message}</div>
-            <button
-              type="button"
-              className="toast-close"
-              onClick={() => removeToast(toast.id)}
-              aria-label="Dismiss notification"
-              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}
-            >
-              <FiX size={14} />
-            </button>
-          </div>
-        ))}
-      </aside>
+
+      <ToastContainer
+        position="top-right"
+        autoClose={4000}
+        newestOnTop
+        closeOnClick
+        pauseOnHover
+        draggable
+        theme="colored"
+      />
     </ToastContext.Provider>
   );
 }
 
 export function useToast() {
   const context = useContext(ToastContext);
+
   if (!context) {
     throw new Error("useToast must be used within a ToastProvider");
   }
+
   return context;
 }

@@ -17,12 +17,15 @@ public class NotificationDeliveryDispatcher {
 
     private final NotificationDeliveryRepository deliveryRepository;
     private final NotificationEmailService emailService;
+    private final FirebasePushNotificationService pushService;
 
     public NotificationDeliveryDispatcher(
             NotificationDeliveryRepository deliveryRepository,
-            NotificationEmailService emailService) {
+            NotificationEmailService emailService,
+            FirebasePushNotificationService pushService) {
         this.deliveryRepository = deliveryRepository;
         this.emailService = emailService;
+        this.pushService = pushService;
     }
 
     @Transactional
@@ -39,6 +42,9 @@ public class NotificationDeliveryDispatcher {
 
             if (delivery.getChannel() == NotificationChannel.EMAIL) {
                 emailService.sendEmail(delivery);
+
+            } else if (delivery.getChannel() == NotificationChannel.WEB_PUSH) {
+                pushService.sendPush(delivery);
             }
         }
     }

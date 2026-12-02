@@ -269,6 +269,10 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**")
                         .hasRole("SYSTEM_ADMINISTRATOR")
 
+                        // Notification APIs - all authenticated users
+                        .requestMatchers("/api/notifications/**")
+                        .authenticated()
+
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

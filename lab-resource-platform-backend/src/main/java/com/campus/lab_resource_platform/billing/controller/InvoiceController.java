@@ -3,14 +3,11 @@ package com.campus.lab_resource_platform.billing.controller;
 import com.campus.lab_resource_platform.billing.dto.FinancialSummaryResponse;
 import com.campus.lab_resource_platform.billing.dto.InvoiceDetailResponse;
 import com.campus.lab_resource_platform.billing.dto.InvoiceGenerationRequest;
-import com.campus.lab_resource_platform.billing.dto.InvoiceItemResponse;
 import com.campus.lab_resource_platform.billing.dto.InvoiceResponse;
 import com.campus.lab_resource_platform.billing.entity.Invoice;
 import com.campus.lab_resource_platform.billing.entity.InvoiceStatus;
+import com.campus.lab_resource_platform.billing.service.InvoicePdfExportService;
 import com.campus.lab_resource_platform.billing.service.InvoiceService;
-import com.campus.lab_resource_platform.report.dto.ReportDataResponse;
-import com.campus.lab_resource_platform.report.dto.ReportType;
-import com.campus.lab_resource_platform.report.service.ReportPdfExportService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -21,25 +18,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/billing/invoices")
 public class InvoiceController {
 
     private final InvoiceService invoiceService;
-    private final ReportPdfExportService pdfExportService;
+    private final InvoicePdfExportService invoicePdfExportService;
 
     public InvoiceController(
             InvoiceService invoiceService,
-            ReportPdfExportService pdfExportService) {
+            InvoicePdfExportService invoicePdfExportService) {
         this.invoiceService = invoiceService;
-        this.pdfExportService = pdfExportService;
+        this.invoicePdfExportService = invoicePdfExportService;
     }
 
     @PostMapping("/generate")
@@ -149,57 +143,18 @@ public class InvoiceController {
         return ResponseEntity.ok(invoiceService.mapToResponse(invoiceService.cancelInvoice(invoiceId)));
     }
 
-    @GetMapping("/{invoiceId}/pdf")
+    @GetMapping(value = "/{invoiceId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> downloadInvoicePdf(
             @PathVariable Long invoiceId,
             Authentication authentication) {
-        InvoiceDetailResponse detail = invoiceService.getInvoiceDetails(invoiceId, authentication.getName());
-        InvoiceResponse inv = detail.getInvoice();
-        List<InvoiceItemResponse> items = detail.getItems() != null ? detail.getItems() : List.of();
-
-        List<Map<String, Object>> rows = items.stream().map(item -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("Description", item.getDescription() != null ? item.getDescription() : ("Charge #" + item.getUsageChargeId()));
-            row.put("Minutes", item.getUsedMinutes() != null ? item.getUsedMinutes() : 0);
-            row.put("Rate", item.getHourlyRate() != null ? "INR " + item.getHourlyRate() : "-");
-            row.put("Amount", "INR " + (item.getAmount() != null ? item.getAmount() : BigDecimal.ZERO));
-            return row;
-        }).toList();
-
-        ReportDataResponse pdfPayload = ReportDataResponse.builder()
-                .reportType(ReportType.PROCUREMENT_COST_ANALYSIS)
-                .reportTitle("Invoice " + inv.getInvoiceNumber() + " (" + inv.getStatus() + ")")
-                .institutionName("Institution #" + inv.getIssuerInstitutionId())
-                .filterPeriodSummary("Due Date: " + (inv.getDueDate() != null ? inv.getDueDate() : "N/A"))
-                .generatedBy(authentication.getName())
-                .generatedAt(Instant.now())
-                .summaryKpis(List.of(
-                        ReportDataResponse.KpiSummaryCardDto.builder()
-                                .label("Subtotal")
-                                .value("INR " + (inv.getSubtotal() != null ? inv.getSubtotal() : BigDecimal.ZERO))
-                                .build(),
-                        ReportDataResponse.KpiSummaryCardDto.builder()
-                                .label("Tax (" + (inv.getTaxPercentage() != null ? inv.getTaxPercentage() : BigDecimal.ZERO) + "%)")
-                                .value("INR " + (inv.getTaxAmount() != null ? inv.getTaxAmount() : BigDecimal.ZERO))
-                                .build(),
-                        ReportDataResponse.KpiSummaryCardDto.builder()
-                                .label("Total Amount")
-                                .value("INR " + (inv.getTotalAmount() != null ? inv.getTotalAmount() : BigDecimal.ZERO))
-                                .build(),
-                        ReportDataResponse.KpiSummaryCardDto.builder()
-                                .label("Status")
-                                .value(inv.getStatus().name())
-                                .build()
-                ))
-                .tableHeaders(List.of("Description", "Minutes", "Rate", "Amount"))
-                .rows(rows)
-                .build();
-
-        byte[] pdfBytes = pdfExportService.exportToPdf(pdfPayload);
-        String filename = "Invoice_" + inv.getInvoiceNumber() + ".pdf";
+        InvoiceDetailResponse details =
+                invoiceService.getInvoiceDetails(invoiceId, authentication.getName());
+        byte[] pdf = invoicePdfExportService.exportToPdf(details);
+        String filename = details.getInvoice().getInvoiceNumber() + ".pdf";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .contentType(MediaType.APPLICATION_PDF)
-                .body(pdfBytes);
+                .body(pdf);
     }
+
 }

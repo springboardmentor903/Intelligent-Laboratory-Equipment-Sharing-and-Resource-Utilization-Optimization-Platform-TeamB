@@ -22,12 +22,15 @@ public class NotificationRetryScheduler {
 
     private final NotificationDeliveryRepository deliveryRepository;
     private final NotificationEmailService emailService;
+    private final FirebasePushNotificationService pushService;
 
     public NotificationRetryScheduler(
             NotificationDeliveryRepository deliveryRepository,
-            NotificationEmailService emailService) {
+            NotificationEmailService emailService,
+            FirebasePushNotificationService pushService) {
         this.deliveryRepository = deliveryRepository;
         this.emailService = emailService;
+        this.pushService = pushService;
     }
 
     @Scheduled(fixedDelay = 300000)
@@ -40,15 +43,16 @@ public class NotificationRetryScheduler {
 
         for (NotificationDelivery delivery : failedDeliveries) {
             try {
-                if (delivery.getChannel() != NotificationChannel.EMAIL) {
-                    continue;
-                }
-
                 if (delivery.getAttemptCount() >= 3) {
                     continue;
                 }
 
-                emailService.sendEmail(delivery);
+                if (delivery.getChannel() == NotificationChannel.EMAIL) {
+                    emailService.sendEmail(delivery);
+
+                } else if (delivery.getChannel() == NotificationChannel.WEB_PUSH) {
+                    pushService.sendPush(delivery);
+                }
 
             } catch (Exception exception) {
                 log.error(

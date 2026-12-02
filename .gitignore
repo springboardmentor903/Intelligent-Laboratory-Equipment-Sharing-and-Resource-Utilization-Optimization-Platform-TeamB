@@ -25,3 +25,7 @@ desktop.ini
 **/dist/
 **/node_modules/
 *.log
+
+# Firebase Admin SDK service-account credentials
+*firebase-adminsdk*.json
+*service-account*.json
