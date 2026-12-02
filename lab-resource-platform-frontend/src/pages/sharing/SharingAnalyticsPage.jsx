@@ -162,7 +162,10 @@ export default function SharingAnalyticsPage() {
     setShowReportModal(true);
     setLoadingReport(true);
     try {
-      const res = await api.get("/api/sharing/analytics/partnership-report");
+      const firstPartnerId = partnerAnalytics[0]?.partnerInstitutionId;
+      const res = await api.get("/api/sharing/analytics/partnership-report", {
+        params: firstPartnerId ? { partnerInstitutionId: firstPartnerId } : undefined,
+      });
       setReportData(res.data);
     } catch {
       setReportData({

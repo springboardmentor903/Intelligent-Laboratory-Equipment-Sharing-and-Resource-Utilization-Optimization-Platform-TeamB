@@ -498,6 +498,34 @@ function DashboardLayout() {
                     </NavLink>
 
                     <NavLink
+                        to="/dashboard/sharing/requests"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Review & Manage Access Requests"
+                    >
+                  <span className="nav-icon" aria-hidden="true">
+                    <FiClipboard size={17} />
+                  </span>
+                      <span className="nav-text">Access Requests</span>
+                    </NavLink>
+
+                    <NavLink
+                        to="/dashboard/sharing/manage"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Manage Sharing Listings & Pricing"
+                    >
+                  <span className="nav-icon" aria-hidden="true">
+                    <FiLayers size={17} />
+                  </span>
+                      <span className="nav-text">Sharing Listings</span>
+                    </NavLink>
+
+                    <NavLink
                         to="/dashboard/sharing/agreements"
                         className={({ isActive }) =>
                             `sidebar-nav-item ${isActive ? "active" : ""}`
@@ -656,6 +684,8 @@ function DashboardLayout() {
                       <span className="nav-text">My Usage Cost</span>
                     </NavLink>
 
+                    <p className="sidebar-section-label">COLLABORATION</p>
+
                     <NavLink
                         to="/dashboard/sharing/discovery"
                         className={({ isActive }) =>
@@ -668,6 +698,48 @@ function DashboardLayout() {
                         <FiShare2 size={17} />
                       </span>
                       <span className="nav-text">Shared Catalog</span>
+                    </NavLink>
+
+                    <NavLink
+                        to="/dashboard/sharing/external-booking"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Book Partner Institution Equipment"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiCalendar size={17} />
+                      </span>
+                      <span className="nav-text">External Booking</span>
+                    </NavLink>
+
+                    <NavLink
+                        to="/dashboard/sharing/requests"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="My Inter-Institution Access Requests"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiClipboard size={17} />
+                      </span>
+                      <span className="nav-text">Access Requests</span>
+                    </NavLink>
+
+                    <NavLink
+                        to="/dashboard/sharing/agreements"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Active Partner Sharing Agreements"
+                    >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiFileText size={17} />
+                      </span>
+                      <span className="nav-text">Sharing Contracts</span>
                     </NavLink>
 
                     <p className="sidebar-section-label">MONITORING</p>
@@ -727,47 +799,79 @@ function DashboardLayout() {
 
                     <p className="sidebar-section-label">COLLABORATION</p>
 
-                    {/* Inter-Equipment requesting page placed strictly for Department Head */}
-                    {isDepartmentHead && (
+                    <NavLink
+                        to="/dashboard/sharing/discovery"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Discover & Request Equipment from Partner Institutions"
+                    >
+                    <span className="nav-icon" aria-hidden="true">
+                      <FiShare2 size={17} />
+                    </span>
+                          <span className="nav-text">Shared Catalog</span>
+                    </NavLink>
+
+                    <NavLink
+                        to="/dashboard/sharing/requests"
+                        className={({ isActive }) =>
+                            `sidebar-nav-item ${isActive ? "active" : ""}`
+                        }
+                        onClick={() => setMobileOpen(false)}
+                        title="Review & Manage Access Requests"
+                    >
+                  <span className="nav-icon" aria-hidden="true">
+                    <FiClipboard size={17} />
+                  </span>
+                      <span className="nav-text">Access Requests</span>
+                    </NavLink>
+
+                    {isInstitutionAdmin && (
                         <NavLink
-                            to="/dashboard/sharing/discovery"
+                            to="/dashboard/sharing/manage"
                             className={({ isActive }) =>
                                 `sidebar-nav-item ${isActive ? "active" : ""}`
                             }
                             onClick={() => setMobileOpen(false)}
-                            title="Request Equipment from Partner Institutions"
+                            title="Manage Sharing Listings & Pricing"
                         >
-                    <span className="nav-icon" aria-hidden="true">
-                      <FiShare2 size={17} />
-                    </span>
-                          <span className="nav-text">
-                      Inter-Institution Requests
-                    </span>
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiLayers size={17} />
+                      </span>
+                          <span className="nav-text">Sharing Listings</span>
                         </NavLink>
                     )}
 
-                    {/* Sharing Contracts & Access Requests management */}
                     <NavLink
                         to="/dashboard/sharing/agreements"
                         className={({ isActive }) =>
                             `sidebar-nav-item ${isActive ? "active" : ""}`
                         }
                         onClick={() => setMobileOpen(false)}
-                        title={
-                          isInstitutionAdmin
-                              ? "Review & Manage Inter-Institution Access Requests"
-                              : "Sharing Agreements & Requests"
-                        }
+                        title="Sharing Agreements & Contracts"
                     >
                   <span className="nav-icon" aria-hidden="true">
                     <FiFileText size={17} />
                   </span>
-                      <span className="nav-text">
-                    {isInstitutionAdmin
-                        ? "Sharing Requests & Contracts"
-                        : "Sharing Contracts"}
-                  </span>
+                      <span className="nav-text">Sharing Contracts</span>
                     </NavLink>
+
+                    {(isInstitutionAdmin || isDepartmentHead || isLabManager) && (
+                        <NavLink
+                            to="/dashboard/sharing/analytics"
+                            className={({ isActive }) =>
+                                `sidebar-nav-item ${isActive ? "active" : ""}`
+                            }
+                            onClick={() => setMobileOpen(false)}
+                            title="Inter-Institution Sharing Analytics"
+                        >
+                      <span className="nav-icon" aria-hidden="true">
+                        <FiTrendingUp size={17} />
+                      </span>
+                          <span className="nav-text">Sharing Analytics</span>
+                        </NavLink>
+                    )}
 
                     <p className="sidebar-section-label">OPERATIONS</p>
                     {/* Calibration */}
