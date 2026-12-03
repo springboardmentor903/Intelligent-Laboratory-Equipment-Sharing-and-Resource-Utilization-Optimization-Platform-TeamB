@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import api from "../../services/api";
+import api, { getUtilizationWsUrl } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { useSearch } from "../../context/SearchContext";
@@ -119,8 +119,7 @@ export default function StaffBookingsPage() {
 
     let ws = null;
     try {
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${protocol}//${window.location.hostname}:8080/ws/utilization`);
+      ws = new WebSocket(getUtilizationWsUrl());
       ws.onmessage = () => {
         refreshBookingsQuietly();
         loadWaitlist();

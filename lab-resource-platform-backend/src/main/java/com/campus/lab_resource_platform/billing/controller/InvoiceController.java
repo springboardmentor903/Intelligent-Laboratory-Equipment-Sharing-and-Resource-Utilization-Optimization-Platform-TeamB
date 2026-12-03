@@ -8,6 +8,8 @@ import com.campus.lab_resource_platform.billing.entity.Invoice;
 import com.campus.lab_resource_platform.billing.entity.InvoiceStatus;
 import com.campus.lab_resource_platform.billing.service.InvoicePdfExportService;
 import com.campus.lab_resource_platform.billing.service.InvoiceService;
+import com.campus.lab_resource_platform.user.entity.User;
+import com.campus.lab_resource_platform.user.repository.UserRepository;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -28,14 +30,16 @@ public class InvoiceController {
 
     private final InvoiceService invoiceService;
     private final InvoicePdfExportService invoicePdfExportService;
+    private final UserRepository userRepository;
 
     public InvoiceController(
             InvoiceService invoiceService,
-            InvoicePdfExportService invoicePdfExportService) {
+            InvoicePdfExportService invoicePdfExportService,
+            UserRepository userRepository) {
         this.invoiceService = invoiceService;
         this.invoicePdfExportService = invoicePdfExportService;
+        this.userRepository = userRepository;
     }
-
     @PostMapping("/generate")
     public ResponseEntity<List<InvoiceResponse>> generateMonthlyInvoices(
             @RequestParam Long ownerInstitutionId,
@@ -59,16 +63,17 @@ public class InvoiceController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             Authentication authentication) {
-        if (institutionId != null) {
-            List<InvoiceResponse> list = invoiceService.getInvoicesIssuedByInstitution(institutionId)
-                    .stream()
-                    .map(invoiceService::mapToResponse)
-                    .toList();
-            return ResponseEntity.ok(list);
+        if (status != null) {
+            Pageable pageable = PageRequest.of(page, size);
+            Page<InvoiceResponse> result = invoiceService.getIssuedInvoices(status, authentication.getName(), pageable);
+            return ResponseEntity.ok(result);
         }
-        Pageable pageable = PageRequest.of(page, size);
-        Page<InvoiceResponse> result = invoiceService.getIssuedInvoices(status, authentication.getName(), pageable);
-        return ResponseEntity.ok(result);
+        Long resolvedInstitutionId = resolveInstitutionId(institutionId, authentication);
+        List<InvoiceResponse> list = invoiceService.getInvoicesIssuedByInstitution(resolvedInstitutionId)
+                .stream()
+                .map(invoiceService::mapToResponse)
+                .toList();
+        return ResponseEntity.ok(list);
     }
 
     @GetMapping("/received")
@@ -78,16 +83,30 @@ public class InvoiceController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             Authentication authentication) {
-        if (institutionId != null) {
-            List<InvoiceResponse> list = invoiceService.getInvoicesReceivedByInstitution(institutionId)
-                    .stream()
-                    .map(invoiceService::mapToResponse)
-                    .toList();
-            return ResponseEntity.ok(list);
+        if (status != null) {
+            Pageable pageable = PageRequest.of(page, size);
+            Page<InvoiceResponse> result = invoiceService.getReceivedInvoices(status, authentication.getName(), pageable);
+            return ResponseEntity.ok(result);
         }
-        Pageable pageable = PageRequest.of(page, size);
-        Page<InvoiceResponse> result = invoiceService.getReceivedInvoices(status, authentication.getName(), pageable);
-        return ResponseEntity.ok(result);
+        Long resolvedInstitutionId = resolveInstitutionId(institutionId, authentication);
+        List<InvoiceResponse> list = invoiceService.getInvoicesReceivedByInstitution(resolvedInstitutionId)
+                .stream()
+                .map(invoiceService::mapToResponse)
+                .toList();
+        return ResponseEntity.ok(list);
+    }
+
+    private Long resolveInstitutionId(Long institutionId, Authentication authentication) {
+        if (institutionId != null) {
+            return institutionId;
+        }
+        if (authentication != null && authentication.getName() != null) {
+            User user = userRepository.findByEmail(authentication.getName()).orElse(null);
+            if (user != null) {
+                return user.getInstitutionId() != null ? user.getInstitutionId() : user.getCollegeId();
+            }
+        }
+        throw new IllegalArgumentException("institutionId is required");
     }
 
     @GetMapping("/financial-summary")
@@ -99,7 +118,6 @@ public class InvoiceController {
         Instant start = periodStart != null ? periodStart : end.minus(90, ChronoUnit.DAYS);
         return ResponseEntity.ok(invoiceService.getFinancialSummary(start, end, authentication.getName()));
     }
-
     @GetMapping("/{invoiceId}")
     public ResponseEntity<InvoiceResponse> getInvoiceById(@PathVariable Long invoiceId) {
         Invoice invoice = invoiceService.getInvoiceById(invoiceId);

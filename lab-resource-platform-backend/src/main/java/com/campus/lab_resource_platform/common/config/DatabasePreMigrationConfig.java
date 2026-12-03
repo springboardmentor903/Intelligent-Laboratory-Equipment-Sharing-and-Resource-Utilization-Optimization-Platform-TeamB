@@ -4,9 +4,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -20,6 +24,53 @@ import java.sql.Statement;
 public class DatabasePreMigrationConfig implements BeanPostProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(DatabasePreMigrationConfig.class);
+
+    @Override
+    public Object postProcessBeforeInitialization(Object bean, String beanName) throws BeansException {
+        if (bean instanceof DataSourceProperties props) {
+            normalizeRenderPostgresUrl(props);
+        }
+        return bean;
+    }
+
+    private void normalizeRenderPostgresUrl(DataSourceProperties props) {
+        String rawUrl = props.getUrl();
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return;
+        }
+        String trimmed = rawUrl.trim();
+        if (!trimmed.startsWith("postgresql://") && !trimmed.startsWith("postgres://")) {
+            return;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
+                return;
+            }
+            int port = uri.getPort();
+            String path = uri.getRawPath() != null ? uri.getRawPath() : "";
+            String query = uri.getRawQuery() != null ? "?" + uri.getRawQuery() : "";
+            String jdbcUrl = "jdbc:postgresql://" + host + (port > 0 ? ":" + port : "") + path + query;
+            props.setUrl(jdbcUrl);
+
+            String userInfo = uri.getRawUserInfo();
+            if (userInfo != null && !userInfo.isBlank()) {
+                int colon = userInfo.indexOf(':');
+                String user = colon >= 0 ? userInfo.substring(0, colon) : userInfo;
+                String pass = colon >= 0 ? userInfo.substring(colon + 1) : null;
+                if ((props.getUsername() == null || props.getUsername().isBlank()) && !user.isBlank()) {
+                    props.setUsername(URLDecoder.decode(user, StandardCharsets.UTF_8));
+                }
+                if ((props.getPassword() == null || props.getPassword().isBlank()) && pass != null) {
+                    props.setPassword(URLDecoder.decode(pass, StandardCharsets.UTF_8));
+                }
+            }
+            log.info("Normalized Render PostgreSQL URL to JDBC format for host '{}'", host);
+        } catch (Exception ex) {
+            log.warn("Could not normalize PostgreSQL URL: {}", ex.getMessage());
+        }
+    }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
@@ -180,29 +231,18 @@ public class DatabasePreMigrationConfig implements BeanPostProcessor {
                         WHERE sl.equipment_id = e.id;
                     """);
 
-                    // Seed partner college equipment so Department Heads always have partner instruments to discover & request
+                    // Remove legacy demo partner equipment rows if unreferenced
                     stmt.execute("""
-                        INSERT INTO equipments (
-                            name, asset_tag, description, category, model, manufacturer, location, specifications, college_id, institution_id, hourly_cost, is_shareable, requires_approval, status, is_active, max_booking_hours, created_at, updated_at
-                        )
-                        SELECT 'High-Resolution Transmission Electron Microscope (HR-TEM)', 'EQ-PARTNER-TEM-01', 'State-of-the-art nanoscale structural analysis instrument for advanced material science and nanotechnology research.', 'Nanotechnology', 'JEM-2100Plus', 'JEOL', 'Central Characterization Facility, Room 102', '0.19 nm point resolution, 200 kV acceleration voltage, cryogenic sample holder', 4, 4, 500.00, true, true, 'AVAILABLE', true, 6, NOW(), NOW()
-                        WHERE NOT EXISTS (SELECT 1 FROM equipments WHERE asset_tag = 'EQ-PARTNER-TEM-01');
-                    """);
-
-                    stmt.execute("""
-                        INSERT INTO equipments (
-                            name, asset_tag, description, category, model, manufacturer, location, specifications, college_id, institution_id, hourly_cost, is_shareable, requires_approval, status, is_active, max_booking_hours, created_at, updated_at
-                        )
-                        SELECT 'Automated DNA Sequencer (Illumina NovaSeq 6000)', 'EQ-PARTNER-SEQ-02', 'High-throughput next-generation genomic sequencing platform for genomics, transcriptomics, and metagenomics studies.', 'Biotechnology', 'NovaSeq 6000', 'Illumina', 'Biotechnology Core Lab, Level 3', 'Dual flow cell capability, up to 6 Tb output per run, read lengths up to 2x250 bp', 2, 2, 600.00, true, true, 'AVAILABLE', true, 8, NOW(), NOW()
-                        WHERE NOT EXISTS (SELECT 1 FROM equipments WHERE asset_tag = 'EQ-PARTNER-SEQ-02');
-                    """);
-
-                    stmt.execute("""
-                        INSERT INTO equipments (
-                            name, asset_tag, description, category, model, manufacturer, location, specifications, college_id, institution_id, hourly_cost, is_shareable, requires_approval, status, is_active, max_booking_hours, created_at, updated_at
-                        )
-                        SELECT 'High-Performance GPU Computing Cluster (NVIDIA DGX H100)', 'EQ-PARTNER-GPU-03', 'Enterprise deep learning compute cluster for large language model fine-tuning, molecular dynamics, and scientific simulations.', 'Computing', 'DGX H100', 'NVIDIA', 'Supercomputing Data Center, Rack 04', '8x NVIDIA H100 80GB SXM5 GPUs, 32 PFLOPS FP8 AI compute, 2TB system memory', 1, 1, 350.00, true, true, 'AVAILABLE', true, 12, NOW(), NOW()
-                        WHERE NOT EXISTS (SELECT 1 FROM equipments WHERE asset_tag = 'EQ-PARTNER-GPU-03');
+                        DO $$
+                        BEGIN
+                            DELETE FROM equipments e
+                            WHERE e.asset_tag IN ('EQ-PARTNER-TEM-01', 'EQ-PARTNER-SEQ-02', 'EQ-PARTNER-GPU-03')
+                              AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.equipment_id = e.id)
+                              AND NOT EXISTS (SELECT 1 FROM utilization u WHERE u.equipment_id = e.id)
+                              AND NOT EXISTS (SELECT 1 FROM access_requests ar WHERE ar.equipment_id = e.id);
+                        EXCEPTION WHEN OTHERS THEN
+                            NULL;
+                        END $$;
                     """);
 
                     stmt.execute("""

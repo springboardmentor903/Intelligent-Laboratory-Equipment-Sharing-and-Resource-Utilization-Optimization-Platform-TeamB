@@ -32,6 +32,15 @@ export default function OAuthCallbackPage() {
       }
 
       try {
+        const hashParams = new URLSearchParams(
+          window.location.hash.startsWith("#") ? window.location.hash.slice(1) : ""
+        );
+        const tokenFromCallback = hashParams.get("token") || searchParams.get("token");
+        if (tokenFromCallback) {
+          localStorage.setItem("token", tokenFromCallback);
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+
         const user = await refreshUser();
 
         if (!cancelled) {

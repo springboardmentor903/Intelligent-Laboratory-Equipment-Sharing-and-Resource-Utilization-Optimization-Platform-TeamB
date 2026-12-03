@@ -80,6 +80,9 @@ public class UtilizationController {
             @RequestParam(required = false) Long collegeId,
             Authentication authentication) {
         bookingAutoScheduler.processBookingLifecycle();
+        if (isUnassignedCollegeStaff(authentication)) {
+            return ResponseEntity.ok(List.of());
+        }
         return ResponseEntity.ok(
                 utilizationService.getLiveEquipmentStatuses(resolveCollegeId(collegeId, authentication)));
     }
@@ -89,6 +92,20 @@ public class UtilizationController {
             @RequestParam(required = false) Long collegeId,
             Authentication authentication) {
         bookingAutoScheduler.processBookingLifecycle();
+        if (isUnassignedCollegeStaff(authentication)) {
+            return ResponseEntity.ok(UtilizationSummaryDto.builder()
+                    .collegeName("Your College")
+                    .totalEquipments(0)
+                    .availableCount(0)
+                    .inUseCount(0)
+                    .underMaintenanceCount(0)
+                    .decommissionedCount(0)
+                    .overallUtilizationRatePercent(0.0)
+                    .totalUsageMinutesToday(0)
+                    .activeSessionsCount(0)
+                    .equipments(List.of())
+                    .build());
+        }
         return ResponseEntity.ok(
                 utilizationService.getUtilizationSummary(resolveCollegeId(collegeId, authentication)));
     }
@@ -101,6 +118,17 @@ public class UtilizationController {
     @GetMapping("/my-logs")
     public ResponseEntity<List<UtilizationResponse>> getMyLogs(Authentication authentication) {
         return ResponseEntity.ok(utilizationService.getMyUsageHistory(authentication.getName()));
+    }
+
+    private boolean isUnassignedCollegeStaff(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return false;
+        }
+        User user = userRepository.findByEmail(authentication.getName()).orElse(null);
+        if (user == null || !COLLEGE_STAFF_ROLES.contains(user.getRole())) {
+            return false;
+        }
+        return user.getCollegeId() == null && user.getInstitutionId() == null;
     }
 
     private Long resolveCollegeId(Long requestedCollegeId, Authentication authentication) {

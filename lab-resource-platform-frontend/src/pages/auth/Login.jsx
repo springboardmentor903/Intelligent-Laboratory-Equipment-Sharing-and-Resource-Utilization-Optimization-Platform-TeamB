@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
+import { getGoogleOAuthUrl } from "../../services/api";
 
 function Login() {
   const { user, loading, login } = useAuth();
@@ -126,7 +127,7 @@ function Login() {
           </div>
 
           <a
-            href="http://localhost:8080/oauth2/authorization/google"
+            href={getGoogleOAuthUrl()}
             className="google-button"
           >
             <svg

@@ -46,7 +46,7 @@ export default function InstitutionAdminDashboard() {
       const [equipRes, agreeRes, reqRes, summaryRes] = await Promise.allSettled([
         api.get("/api/equipment"),
         api.get("/api/sharing/agreements"),
-        api.get("/api/sharing/access-requests"),
+        api.get("/api/sharing/access-requests/owner-institution", { params: { page: 0, size: 100 } }),
         api.get("/api/sharing/analytics/summary"),
       ]);
 
@@ -121,7 +121,15 @@ export default function InstitutionAdminDashboard() {
             title="Institutional Governance &amp; Cross-Campus Sharing"
             subtitle="Manage university laboratory assets, monitor inter-institutional resource sharing contracts, and review access requests."
             actions={
-              <div style={{ display: "flex", gap: "8px" }}>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <Link
+                    to="/dashboard/sharing/discovery"
+                    className="btn-secondary"
+                    style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                >
+                  <FiGlobe size={15} />
+                  <span>Shared Discovery</span>
+                </Link>
                 <Link
                     to="/dashboard/sharing/agreements"
                     className="btn-primary"
@@ -131,12 +139,12 @@ export default function InstitutionAdminDashboard() {
                   <span>Review Sharing Contracts</span>
                 </Link>
                 <Link
-                    to="/dashboard/sharing/analytics"
+                    to="/dashboard/reports"
                     className="btn-secondary"
                     style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
                 >
                   <FiTrendingUp size={15} />
-                  <span>Sharing Analytics</span>
+                  <span>Reports &amp; Export</span>
                 </Link>
               </div>
             }

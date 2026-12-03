@@ -12,6 +12,7 @@ import {
 } from "react-icons/fi";
 
 import notificationService from "../../services/notificationService";
+import { getUtilizationWsUrl } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import { useAuth } from "../../context/AuthContext";
 
@@ -96,6 +97,7 @@ function NotificationBell() {
     let active = true;
     let socket = null;
     let reconnectTimer = null;
+    let connectTimer = null;
     let pollingTimer = null;
     let reconnectDelay = 3000;
 
@@ -114,9 +116,7 @@ function NotificationBell() {
     const connect = () => {
       if (!active) return;
 
-      const wsUrl =
-        import.meta.env.VITE_WS_BASE_URL ||
-        "ws://localhost:8080/ws/utilization";
+      const wsUrl = getUtilizationWsUrl();
 
       try {
         socket = new WebSocket(wsUrl);
@@ -150,7 +150,9 @@ function NotificationBell() {
         };
 
         socket.onerror = () => {
-          console.warn("Notification WebSocket connection error.");
+          if (active) {
+            console.warn("Notification WebSocket connection error.");
+          }
         };
 
         socket.onclose = () => {
@@ -173,7 +175,7 @@ function NotificationBell() {
     };
 
     refreshCount();
-    connect();
+    connectTimer = window.setTimeout(connect, 0);
 
     pollingTimer = window.setInterval(() => {
       if (!socket || socket.readyState !== WebSocket.OPEN) {
@@ -183,6 +185,10 @@ function NotificationBell() {
 
     return () => {
       active = false;
+
+      if (connectTimer) {
+        window.clearTimeout(connectTimer);
+      }
 
       if (reconnectTimer) {
         window.clearTimeout(reconnectTimer);
@@ -194,7 +200,10 @@ function NotificationBell() {
 
       if (socket) {
         socket.onclose = null;
-        socket.close();
+        socket.onerror = null;
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.close();
+        }
       }
     };
   }, [userId]);

@@ -265,6 +265,7 @@ public class UtilizationService {
     @Transactional(readOnly = true)
     public List<EquipmentLiveStatusDto> getLiveEquipmentStatuses(Long collegeId) {
         List<Equipment> equipment = equipmentRepository.findAll().stream()
+                .filter(Equipment::isActive)
                 .filter(item -> collegeId == null || collegeId.equals(item.getCollegeId())
                         || collegeId.equals(item.getInstitutionId()))
                 .toList();

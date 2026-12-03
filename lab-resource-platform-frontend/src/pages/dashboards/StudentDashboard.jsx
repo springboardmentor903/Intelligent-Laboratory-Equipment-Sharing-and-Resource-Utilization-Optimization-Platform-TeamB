@@ -16,6 +16,15 @@ import {
   FiList,
   FiPlay,
 } from "react-icons/fi";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
 
 export default function StudentDashboard() {
   const { user } = useAuth();
@@ -164,6 +173,27 @@ export default function StudentDashboard() {
                 ) : <div className="dashboard-empty-state"><p>Availability information will appear when equipment data is available.</p></div>}
               </DashboardSection>
             </div>
+        )}
+
+        {/* Booking Activity Trend Chart (T11) */}
+        {dashboardData?.bookingActivityOverTime?.length > 0 && (
+            <DashboardSection
+                title="Booking Activity Over Time"
+                subtitle="Your monthly reservation trend"
+                icon={FiActivity}
+            >
+              <div style={{ width: "100%", height: "220px" }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={dashboardData.bookingActivityOverTime} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#64748b" }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#64748b" }} />
+                    <Tooltip />
+                    <Area type="monotone" dataKey="bookings" name="Bookings" stroke="#2563eb" fill="#dbeafe" strokeWidth={2} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </DashboardSection>
         )}
 
         {/* Active Session High-Priority Banner */}

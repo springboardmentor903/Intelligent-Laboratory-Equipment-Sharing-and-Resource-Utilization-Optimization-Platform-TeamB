@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
@@ -8,20 +8,13 @@ import FilterDropdown from "../../components/FilterDropdown";
 import EquipmentCard from "../../components/EquipmentCard";
 import {
   FiShare2,
-  FiSearch,
   FiCalendar,
   FiClock,
-  FiFolder,
-  FiTag,
-  FiCpu,
-  FiMapPin,
-  FiDollarSign,
   FiSend,
   FiX,
-  FiInfo,
-  FiCheckCircle,
-  FiAlertCircle,
+  FiGlobe,
   FiLayers,
+  FiCheckCircle,
 } from "react-icons/fi";
 
 export default function CrossInstitutionDiscoveryPage() {
@@ -61,7 +54,7 @@ export default function CrossInstitutionDiscoveryPage() {
   const loadColleges = useCallback(async () => {
     try {
       const res = await api.get("/api/colleges");
-      setColleges(res.data || []);
+      setColleges(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error("Could not load partner institutions", err);
     }
@@ -71,13 +64,11 @@ export default function CrossInstitutionDiscoveryPage() {
   const loadListings = useCallback(async () => {
     setLoading(true);
     try {
-      const params = {};
+      const params = { page: 0, size: 100 };
       if (selectedCollegeId) params.institutionId = selectedCollegeId;
-      if (selectedCategory) params.categoryId = selectedCategory;
       if (searchTerm) params.keyword = searchTerm;
 
       const res = await api.get("/api/sharing/discovery", { params });
-      // Controller returns Page<SharingListingDiscoveryResponse>
       const data = res.data?.content || res.data || [];
       setListings(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -87,7 +78,7 @@ export default function CrossInstitutionDiscoveryPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedCollegeId, selectedCategory, searchTerm, toast]);
+  }, [selectedCollegeId, searchTerm, toast]);
 
   useEffect(() => {
     loadColleges();
@@ -96,17 +87,30 @@ export default function CrossInstitutionDiscoveryPage() {
 
   // Exclude own college's equipment to ensure only partner institution instruments appear
   const userCollegeId = user?.collegeId || user?.institutionId;
-  const partnerListings = listings.filter((item) => {
-    const itemInstId = item.ownerInstitutionId || item.institutionId || item.collegeId;
-    if (userCollegeId && itemInstId && String(itemInstId) === String(userCollegeId)) {
-      return false;
-    }
-    return true;
-  });
+  const partnerListings = useMemo(() => {
+    return listings.filter((item) => {
+      const itemInstId = item.ownerInstitutionId || item.institutionId || item.collegeId;
+      if (userCollegeId && itemInstId && String(itemInstId) === String(userCollegeId)) {
+        return false;
+      }
+      if (selectedCategory) {
+        const cat = item.categoryName || item.category || "";
+        if (cat !== selectedCategory) return false;
+      }
+      return true;
+    });
+  }, [listings, userCollegeId, selectedCategory]);
 
   // Unique categories from partner instruments
-  const categories = Array.from(
-    new Set(partnerListings.map((l) => l.categoryName || l.category).filter(Boolean))
+  const categories = useMemo(
+    () => Array.from(new Set(listings.map((l) => l.categoryName || l.category).filter(Boolean))),
+    [listings]
+  );
+
+  // Partner colleges (excluding own college)
+  const partnerColleges = useMemo(
+    () => colleges.filter((c) => !(userCollegeId && String(c.id) === String(userCollegeId))),
+    [colleges, userCollegeId]
   );
 
   // Submit Access Request
@@ -123,10 +127,9 @@ export default function CrossInstitutionDiscoveryPage() {
       return;
     }
 
-    // Calculate hours dynamically from time range
     const [sh, sm] = (requestForm.allowedStartTime || "09:00").split(":").map(Number);
     const [eh, em] = (requestForm.allowedEndTime || "14:00").split(":").map(Number);
-    const mins = (eh * 60 + em) - (sh * 60 + sm);
+    const mins = eh * 60 + em - (sh * 60 + sm);
     const computedHours = mins > 0 ? Math.round((mins / 60) * 10) / 10 : 0;
 
     if (computedHours <= 0) {
@@ -134,8 +137,7 @@ export default function CrossInstitutionDiscoveryPage() {
       return;
     }
 
-    // Validate that the requested slot is not in the past
-    const endDate = requestForm.requestedEndDate; // "YYYY-MM-DD"
+    const endDate = requestForm.requestedEndDate;
     const [endH, endM] = (requestForm.allowedEndTime || "14:00").split(":").map(Number);
     const slotEnd = new Date(`${endDate}T${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}:00`);
     if (slotEnd <= new Date()) {
@@ -146,9 +148,9 @@ export default function CrossInstitutionDiscoveryPage() {
     setSubmittingRequest(true);
     try {
       await api.post("/api/sharing/access-requests", {
-        listingId: requestModalListing.id,
+        listingId: requestModalListing.listingId || requestModalListing.id,
         equipmentId: requestModalListing.equipmentId || requestModalListing.id,
-        purpose: requestForm.purpose,
+        purpose: requestForm.purpose.trim(),
         startDate: requestForm.requestedStartDate,
         endDate: requestForm.requestedEndDate,
         requestedStartDate: requestForm.requestedStartDate,
@@ -160,7 +162,7 @@ export default function CrossInstitutionDiscoveryPage() {
       });
 
       toast.success(
-        `Inter-institution access request for "${requestModalListing.equipmentName || requestModalListing.name}" submitted! Redirecting to Sharing Requests...`
+        `Inter-institution access request for "${requestModalListing.equipmentName || requestModalListing.name}" submitted!`
       );
       setRequestModalListing(null);
       setRequestForm({
@@ -173,7 +175,7 @@ export default function CrossInstitutionDiscoveryPage() {
       });
       setTimeout(() => {
         navigate("/dashboard/sharing/agreements");
-      }, 1000);
+      }, 900);
     } catch (err) {
       toast.error(
         err.response?.data?.detail || err.response?.data?.message || "Failed to submit inter-institution access request."
@@ -193,39 +195,25 @@ export default function CrossInstitutionDiscoveryPage() {
       setSharedSchedule(res.data);
     } catch (err) {
       console.warn("Could not fetch shared schedule directly", err);
-      // Fallback preview
-      setSharedSchedule({
-        equipmentName: listing.equipmentName || listing.name,
-        institutionName: listing.institutionName,
-        availableWindows: [
-          { dayOfWeek: "Monday - Friday", startTime: "09:00", endTime: "18:00" },
-          { dayOfWeek: "Saturday", startTime: "10:00", endTime: "14:00" },
-        ],
-        scheduledBlocks: [],
-      });
+      setSharedSchedule(null);
     } finally {
       setLoadingSchedule(false);
     }
   }
-
-  // Partner colleges (excluding own college)
-  const partnerColleges = colleges.filter((c) => {
-    if (userCollegeId && String(c.id) === String(userCollegeId)) return false;
-    return true;
-  });
 
   return (
     <div className="admin-page-container">
       {/* Header */}
       <div className="admin-header-row">
         <div>
-          <h1 className="admin-title">Cross-Institution Equipment Discovery</h1>
+          <p className="admin-eyebrow">INTER-INSTITUTION COLLABORATION &amp; EXCHANGE</p>
+          <h1 className="admin-title">Shared Equipment Discovery</h1>
           <p className="admin-subtitle">
-            Explore advanced scientific instruments, specialized research cores, and compute facilities available across partnered universities and institutions.
+            Explore laboratory instruments, specialized research cores, and compute facilities available across partnered universities and institutions.
           </p>
         </div>
 
-        <div className="admin-header-actions" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <div className="admin-header-actions" style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
           <FilterDropdown
             colleges={partnerColleges}
             selectedCollegeId={selectedCollegeId}
@@ -236,10 +224,72 @@ export default function CrossInstitutionDiscoveryPage() {
             showCollege={true}
             showCategory={true}
           />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => navigate("/dashboard/sharing/agreements")}
+          >
+            View Sharing Agreements
+          </button>
         </div>
       </div>
 
-      {/* Grid of Shared Instruments */}
+      {/* Summary KPI Row */}
+      <div className="utilization-kpi-grid" style={{ marginBottom: "4px" }}>
+        <div className="utilization-kpi-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.04em" }}>
+              Partner Instruments
+            </span>
+            <FiShare2 size={18} color="#2563eb" />
+          </div>
+          <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
+            {partnerListings.length}
+          </div>
+          <span style={{ fontSize: "0.8rem", color: "#64748b" }}>Available across partner campuses</span>
+        </div>
+
+        <div className="utilization-kpi-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.04em" }}>
+              Partner Institutions
+            </span>
+            <FiGlobe size={18} color="#0d9488" />
+          </div>
+          <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
+            {partnerColleges.length}
+          </div>
+          <span style={{ fontSize: "0.8rem", color: "#64748b" }}>Participating universities</span>
+        </div>
+
+        <div className="utilization-kpi-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.04em" }}>
+              Equipment Categories
+            </span>
+            <FiLayers size={18} color="#4f46e5" />
+          </div>
+          <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
+            {categories.length}
+          </div>
+          <span style={{ fontSize: "0.8rem", color: "#64748b" }}>Specialized laboratory domains</span>
+        </div>
+
+        <div className="utilization-kpi-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", color: "#64748b", letterSpacing: "0.04em" }}>
+              Active Approvals
+            </span>
+            <FiCheckCircle size={18} color="#16a34a" />
+          </div>
+          <div style={{ fontSize: "1.75rem", fontWeight: 800, color: "#0f172a", marginTop: "6px" }}>
+            {partnerListings.filter((l) => l.userStatus?.hasActiveAgreement).length}
+          </div>
+          <span style={{ fontSize: "0.8rem", color: "#64748b" }}>Approved sharing agreements</span>
+        </div>
+      </div>
+
+      {/* Grid of Shared Instruments (White Theme EquipmentCard) */}
       {loading ? (
         <div className="admin-loading-state">
           <FiClock className="spin-icon" style={{ marginRight: "8px" }} />
@@ -249,18 +299,39 @@ export default function CrossInstitutionDiscoveryPage() {
         <div className="admin-empty-card">
           <FiShare2 size={40} style={{ color: "#9ca3af", marginBottom: "12px" }} />
           <h3>No partner equipment found</h3>
-          <p>No equipment from other colleges matches your filter parameters. Equipments from your own college are excluded so you can discover partner resources.</p>
+          <p>
+            No equipment from other colleges matches your filter parameters. Equipments from your own college are excluded so you can discover partner resources.
+          </p>
+          {(selectedCollegeId || selectedCategory) && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ marginTop: "12px" }}
+              onClick={() => {
+                setSelectedCollegeId("");
+                setSelectedCategory("");
+              }}
+            >
+              Clear Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="eq-card-list">
           {partnerListings.map((item, idx) => (
             <EquipmentCard
-              key={item.id || item.listingId}
+              key={item.listingId || item.id}
               equipment={item}
               mode="discovery"
               index={idx}
               onRequestAccess={(listing) => setRequestModalListing(listing)}
-              onViewSchedule={(listing) => navigate(`/dashboard/equipment/${listing.equipmentId || listing.id}/schedule`)}
+              onViewSchedule={(listing) => {
+                if (listing.equipmentId || listing.id) {
+                  navigate(`/dashboard/equipment/${listing.equipmentId || listing.id}/schedule`);
+                } else {
+                  handleOpenSchedule(listing);
+                }
+              }}
             />
           ))}
         </div>
@@ -339,25 +410,20 @@ export default function CrossInstitutionDiscoveryPage() {
                 {(() => {
                   const [sh, sm] = (requestForm.allowedStartTime || "09:00").split(":").map(Number);
                   const [eh, em] = (requestForm.allowedEndTime || "14:00").split(":").map(Number);
-                  const mins = (eh * 60 + em) - (sh * 60 + sm);
+                  const mins = eh * 60 + em - (sh * 60 + sm);
                   const hours = mins > 0 ? Math.round((mins / 60) * 10) / 10 : 0;
                   const rate = requestModalListing.hourlyFee || requestModalListing.feePerHour || requestModalListing.hourlyCost || 250;
                   const estCost = hours * rate;
-
-                  // Check if the slot end is in the past
                   const endDateStr = requestForm.requestedEndDate;
                   const slotIsPast = endDateStr
-                    ? (() => {
-                      const slotEnd = new Date(`${endDateStr}T${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}:00`);
-                      return slotEnd <= new Date();
-                    })()
+                    ? new Date(`${endDateStr}T${String(eh).padStart(2, "0")}:${String(em).padStart(2, "0")}:00`) <= new Date()
                     : false;
 
                   return (
                     <>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "1rem" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label" style={{ fontWeight: 600 }}>Time From *</label>
+                          <label className="form-label">Time From *</label>
                           <input
                             type="time"
                             className="form-control"
@@ -368,7 +434,7 @@ export default function CrossInstitutionDiscoveryPage() {
                         </div>
 
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label className="form-label" style={{ fontWeight: 600 }}>Time To *</label>
+                          <label className="form-label">Time To *</label>
                           <input
                             type="time"
                             className="form-control"
@@ -379,13 +445,14 @@ export default function CrossInstitutionDiscoveryPage() {
                         </div>
                       </div>
 
-                      <div style={{
-                        padding: "10px 14px",
-                        background: slotIsPast ? "#fef2f2" : "#f0fdf4",
-                        borderRadius: "8px",
-                        border: `1px solid ${slotIsPast ? "#fecaca" : "#bbf7d0"}`,
-                        marginBottom: "1rem"
-                      }}>
+                      <div
+                        style={{
+                          padding: "10px 14px",
+                          background: slotIsPast ? "#fef2f2" : "#f0fdf4",
+                          borderRadius: "8px",
+                          border: `1px solid ${slotIsPast ? "#fecaca" : "#bbf7d0"}`,
+                        }}
+                      >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                           <span style={{ color: slotIsPast ? "#991b1b" : "#166534", fontSize: "0.88rem" }}>
                             Time Slot: <strong>{requestForm.allowedStartTime || "--:--"} to {requestForm.allowedEndTime || "--:--"}</strong> ({hours} hrs)
@@ -401,7 +468,7 @@ export default function CrossInstitutionDiscoveryPage() {
                         )}
                         {slotIsPast && hours > 0 && (
                           <small style={{ color: "#dc2626", display: "block", marginTop: "4px", fontWeight: 600 }}>
-                            ⚠️ This time slot has already passed. Please select a future date or time.
+                            This time slot has already passed. Please select a future date or time.
                           </small>
                         )}
                       </div>
@@ -471,36 +538,7 @@ export default function CrossInstitutionDiscoveryPage() {
                   <div style={{ padding: "12px", background: "#f8fafc", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
                     <strong>{scheduleModalListing.equipmentName || scheduleModalListing.name}</strong>
                     <div style={{ fontSize: "0.85rem", color: "#64748b" }}>
-                      Host: {scheduleModalListing.institutionName || scheduleModalListing.collegeName}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h4 style={{ fontSize: "0.95rem", fontWeight: 600, color: "#1e293b", marginBottom: "8px" }}>
-                      Shared Access Availability Windows
-                    </h4>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                      {(sharedSchedule?.availableWindows || [
-                        { dayOfWeek: "Monday - Friday", startTime: "09:00", endTime: "18:00" },
-                        { dayOfWeek: "Saturday", startTime: "10:00", endTime: "14:00" },
-                      ]).map((w, idx) => (
-                        <div
-                          key={idx}
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            padding: "8px 12px",
-                            background: "#f0fdf4",
-                            border: "1px solid #bbf7d0",
-                            borderRadius: "6px",
-                            fontSize: "0.88rem",
-                            color: "#166534",
-                          }}
-                        >
-                          <span>{w.dayOfWeek}</span>
-                          <strong>{w.startTime} - {w.endTime}</strong>
-                        </div>
-                      ))}
+                      Host: {scheduleModalListing.ownerInstitutionName || scheduleModalListing.institutionName || scheduleModalListing.collegeName}
                     </div>
                   </div>
 
@@ -525,13 +563,17 @@ export default function CrossInstitutionDiscoveryPage() {
                             }}
                           >
                             <span>Reserved by: {b.reservedBy || "Partner Institution"}</span>
-                            <span>{new Date(b.startTime).toLocaleDateString()} ({new Date(b.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} - {new Date(b.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})</span>
+                            <span>
+                              {new Date(b.startTime).toLocaleDateString()} (
+                              {new Date(b.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} -{" "}
+                              {new Date(b.endTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})
+                            </span>
                           </div>
                         ))}
                       </div>
                     ) : (
                       <p style={{ color: "#64748b", fontSize: "0.88rem", margin: 0 }}>
-                        No current schedule blocks. All sharing windows are fully open for reservation.
+                        No current schedule blocks found.
                       </p>
                     )}
                   </div>
@@ -565,4 +607,3 @@ export default function CrossInstitutionDiscoveryPage() {
     </div>
   );
 }
-

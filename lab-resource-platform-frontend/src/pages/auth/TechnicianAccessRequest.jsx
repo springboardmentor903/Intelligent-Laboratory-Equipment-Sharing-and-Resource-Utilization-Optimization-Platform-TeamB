@@ -27,7 +27,7 @@ export default function TechnicianAccessRequest() {
                     setColleges(res.data);
                 }
             })
-            .catch(() => {});
+            .catch(() => { });
     }, []);
 
     function handleChange(event) {
@@ -165,7 +165,6 @@ export default function TechnicianAccessRequest() {
                     <option value="DEPARTMENT_HEAD">Department Head</option>
                     <option value="LAB_MANAGER">Lab Manager</option>
                     <option value="LAB_TECHNICIAN">Lab Technician</option>
-                    <option value="SYSTEM_ADMINISTRATOR">System Administrator</option>
                 </select>
 
                 {form.requestedRole !== "SYSTEM_ADMINISTRATOR" && (
