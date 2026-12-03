@@ -1,5 +1,6 @@
 package com.campus.lab_resource_platform.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -11,13 +12,22 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.net.URI;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
     private final GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler;
+
+    @Value("${app.cors.allowed-origins:https://laboratory-equipment-sharing-lilac.vercel.app,http://localhost:5173}")
+    private String allowedOriginsConfig;
+
+    @Value("${app.frontend.base-url:http://localhost:5173}")
+    private String frontendBaseUrl;
 
     public SecurityConfig(
             JwtFilter jwtFilter,
@@ -279,12 +289,23 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        configuration.setAllowedOrigins(
-                List.of(
-                        "https://laboratory-equipment-sharing-lilac.vercel.app/login",
-                        "http://localhost:5173"
-                )
-        );
+        Set<String> origins = new LinkedHashSet<>();
+        if (allowedOriginsConfig != null) {
+            for (String entry : allowedOriginsConfig.split(",")) {
+                String normalized = normalizeOrigin(entry);
+                if (normalized != null) {
+                    origins.add(normalized);
+                }
+            }
+        }
+        String frontendOrigin = normalizeOrigin(frontendBaseUrl);
+        if (frontendOrigin != null) {
+            origins.add(frontendOrigin);
+        }
+        origins.add("https://laboratory-equipment-sharing-lilac.vercel.app");
+        origins.add("http://localhost:5173");
+
+        configuration.setAllowedOriginPatterns(List.copyOf(origins));
 
         configuration.setAllowedMethods(
                 List.of(
@@ -305,5 +326,22 @@ public class SecurityConfig {
         source.registerCorsConfiguration("/**", configuration);
 
         return source;
+    }
+
+    private String normalizeOrigin(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim().replaceAll("/+$", "");
+        try {
+            URI uri = URI.create(trimmed);
+            if (uri.getScheme() != null && uri.getHost() != null) {
+                return uri.getPort() > 0
+                        ? uri.getScheme() + "://" + uri.getHost() + ":" + uri.getPort()
+                        : uri.getScheme() + "://" + uri.getHost();
+            }
+        } catch (IllegalArgumentException ignored) {
+        }
+        return trimmed;
     }
 }

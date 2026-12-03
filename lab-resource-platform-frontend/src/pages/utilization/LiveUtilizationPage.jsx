@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import api from "../../services/api";
+import api, { getUtilizationWsUrl } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 import { useSearch } from "../../context/SearchContext";
@@ -107,8 +107,7 @@ export default function LiveUtilizationPage() {
 
     function connect() {
       try {
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const wsUrl = `${protocol}//${window.location.hostname}:8080/ws/utilization`;
+        const wsUrl = getUtilizationWsUrl();
         ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 

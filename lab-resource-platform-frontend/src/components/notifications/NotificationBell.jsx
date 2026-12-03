@@ -12,6 +12,7 @@ import {
 } from "react-icons/fi";
 
 import notificationService from "../../services/notificationService";
+import { getUtilizationWsUrl } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import { useAuth } from "../../context/AuthContext";
 
@@ -115,9 +116,7 @@ function NotificationBell() {
     const connect = () => {
       if (!active) return;
 
-      const wsUrl =
-        import.meta.env.VITE_WS_BASE_URL ||
-        "ws://localhost:8080/ws/utilization";
+      const wsUrl = getUtilizationWsUrl();
 
       try {
         socket = new WebSocket(wsUrl);

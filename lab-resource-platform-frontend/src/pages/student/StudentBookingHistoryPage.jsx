@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../../services/api";
+import api, { getUtilizationWsUrl } from "../../services/api";
 import { useToast } from "../../context/ToastContext";
 import { useSearch } from "../../context/SearchContext";
 import FilterDropdown from "../../components/FilterDropdown";
@@ -135,8 +135,7 @@ function StudentBookingHistoryPage() {
     const interval = setInterval(fetchBookingsQuietly, 10000);
     let ws = null;
     try {
-      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${protocol}//${window.location.hostname}:8080/ws/utilization`);
+      ws = new WebSocket(getUtilizationWsUrl());
       ws.onmessage = () => {
         fetchBookingsQuietly();
       };

@@ -7,10 +7,12 @@ import com.campus.lab_resource_platform.user.entity.User;
 import com.campus.lab_resource_platform.user.repository.UserRepository;
 import com.campus.lab_resource_platform.user.service.TechnicianAccessRequestService;
 
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -18,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.Locale;
 
 @Service
@@ -27,6 +30,9 @@ public class AuthService {
     private final BCryptPasswordEncoder encoder;
     private final JwtService jwtService;
     private final TechnicianAccessRequestService accessRequestService;
+
+    @Value("${app.frontend.base-url:http://localhost:5173}")
+    private String frontendBaseUrl = "http://localhost:5173";
 
     public AuthService(
             UserRepository userRepo,
@@ -126,26 +132,32 @@ public class AuthService {
         );
 
         if (response != null) {
-            Cookie cookie = new Cookie("jwt", token);
-            cookie.setHttpOnly(true);
-            cookie.setSecure(false);
-            cookie.setPath("/");
-            cookie.setMaxAge(24 * 60 * 60);
+            boolean isHttps = frontendBaseUrl != null && frontendBaseUrl.trim().toLowerCase().startsWith("https://");
+            ResponseCookie cookie = ResponseCookie.from("jwt", token)
+                    .httpOnly(true)
+                    .secure(isHttps)
+                    .sameSite(isHttps ? "None" : "Lax")
+                    .path("/")
+                    .maxAge(Duration.ofDays(1))
+                    .build();
 
-            response.addCookie(cookie);
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         }
 
         return token;
     }
 
     public void logout(HttpServletResponse response) {
-        Cookie cookie = new Cookie("jwt", "");
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false);
-        cookie.setPath("/");
-        cookie.setMaxAge(0);
+        boolean isHttps = frontendBaseUrl != null && frontendBaseUrl.trim().toLowerCase().startsWith("https://");
+        ResponseCookie cookie = ResponseCookie.from("jwt", "")
+                .httpOnly(true)
+                .secure(isHttps)
+                .sameSite(isHttps ? "None" : "Lax")
+                .path("/")
+                .maxAge(0)
+                .build();
 
-        response.addCookie(cookie);
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     @Transactional
