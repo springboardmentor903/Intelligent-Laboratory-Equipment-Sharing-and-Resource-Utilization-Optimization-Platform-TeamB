@@ -231,29 +231,18 @@ public class DatabasePreMigrationConfig implements BeanPostProcessor {
                         WHERE sl.equipment_id = e.id;
                     """);
 
-                    // Seed partner college equipment so Department Heads always have partner instruments to discover & request
+                    // Remove legacy demo partner equipment rows if unreferenced
                     stmt.execute("""
-                        INSERT INTO equipments (
-                            name, asset_tag, description, category, model, manufacturer, location, specifications, college_id, institution_id, hourly_cost, is_shareable, requires_approval, status, is_active, max_booking_hours, created_at, updated_at
-                        )
-                        SELECT 'High-Resolution Transmission Electron Microscope (HR-TEM)', 'EQ-PARTNER-TEM-01', 'State-of-the-art nanoscale structural analysis instrument for advanced material science and nanotechnology research.', 'Nanotechnology', 'JEM-2100Plus', 'JEOL', 'Central Characterization Facility, Room 102', '0.19 nm point resolution, 200 kV acceleration voltage, cryogenic sample holder', 4, 4, 500.00, true, true, 'AVAILABLE', true, 6, NOW(), NOW()
-                        WHERE NOT EXISTS (SELECT 1 FROM equipments WHERE asset_tag = 'EQ-PARTNER-TEM-01');
-                    """);
-
-                    stmt.execute("""
-                        INSERT INTO equipments (
-                            name, asset_tag, description, category, model, manufacturer, location, specifications, college_id, institution_id, hourly_cost, is_shareable, requires_approval, status, is_active, max_booking_hours, created_at, updated_at
-                        )
-                        SELECT 'Automated DNA Sequencer (Illumina NovaSeq 6000)', 'EQ-PARTNER-SEQ-02', 'High-throughput next-generation genomic sequencing platform for genomics, transcriptomics, and metagenomics studies.', 'Biotechnology', 'NovaSeq 6000', 'Illumina', 'Biotechnology Core Lab, Level 3', 'Dual flow cell capability, up to 6 Tb output per run, read lengths up to 2x250 bp', 2, 2, 600.00, true, true, 'AVAILABLE', true, 8, NOW(), NOW()
-                        WHERE NOT EXISTS (SELECT 1 FROM equipments WHERE asset_tag = 'EQ-PARTNER-SEQ-02');
-                    """);
-
-                    stmt.execute("""
-                        INSERT INTO equipments (
-                            name, asset_tag, description, category, model, manufacturer, location, specifications, college_id, institution_id, hourly_cost, is_shareable, requires_approval, status, is_active, max_booking_hours, created_at, updated_at
-                        )
-                        SELECT 'High-Performance GPU Computing Cluster (NVIDIA DGX H100)', 'EQ-PARTNER-GPU-03', 'Enterprise deep learning compute cluster for large language model fine-tuning, molecular dynamics, and scientific simulations.', 'Computing', 'DGX H100', 'NVIDIA', 'Supercomputing Data Center, Rack 04', '8x NVIDIA H100 80GB SXM5 GPUs, 32 PFLOPS FP8 AI compute, 2TB system memory', 1, 1, 350.00, true, true, 'AVAILABLE', true, 12, NOW(), NOW()
-                        WHERE NOT EXISTS (SELECT 1 FROM equipments WHERE asset_tag = 'EQ-PARTNER-GPU-03');
+                        DO $$
+                        BEGIN
+                            DELETE FROM equipments e
+                            WHERE e.asset_tag IN ('EQ-PARTNER-TEM-01', 'EQ-PARTNER-SEQ-02', 'EQ-PARTNER-GPU-03')
+                              AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.equipment_id = e.id)
+                              AND NOT EXISTS (SELECT 1 FROM utilization u WHERE u.equipment_id = e.id)
+                              AND NOT EXISTS (SELECT 1 FROM access_requests ar WHERE ar.equipment_id = e.id);
+                        EXCEPTION WHEN OTHERS THEN
+                            NULL;
+                        END $$;
                     """);
 
                     stmt.execute("""
