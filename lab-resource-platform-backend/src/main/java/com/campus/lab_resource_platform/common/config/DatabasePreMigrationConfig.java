@@ -4,9 +4,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -20,6 +24,53 @@ import java.sql.Statement;
 public class DatabasePreMigrationConfig implements BeanPostProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(DatabasePreMigrationConfig.class);
+
+    @Override
+    public Object postProcessBeforeInitialization(Object bean, String beanName) throws BeansException {
+        if (bean instanceof DataSourceProperties props) {
+            normalizeRenderPostgresUrl(props);
+        }
+        return bean;
+    }
+
+    private void normalizeRenderPostgresUrl(DataSourceProperties props) {
+        String rawUrl = props.getUrl();
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return;
+        }
+        String trimmed = rawUrl.trim();
+        if (!trimmed.startsWith("postgresql://") && !trimmed.startsWith("postgres://")) {
+            return;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
+                return;
+            }
+            int port = uri.getPort();
+            String path = uri.getRawPath() != null ? uri.getRawPath() : "";
+            String query = uri.getRawQuery() != null ? "?" + uri.getRawQuery() : "";
+            String jdbcUrl = "jdbc:postgresql://" + host + (port > 0 ? ":" + port : "") + path + query;
+            props.setUrl(jdbcUrl);
+
+            String userInfo = uri.getRawUserInfo();
+            if (userInfo != null && !userInfo.isBlank()) {
+                int colon = userInfo.indexOf(':');
+                String user = colon >= 0 ? userInfo.substring(0, colon) : userInfo;
+                String pass = colon >= 0 ? userInfo.substring(colon + 1) : null;
+                if ((props.getUsername() == null || props.getUsername().isBlank()) && !user.isBlank()) {
+                    props.setUsername(URLDecoder.decode(user, StandardCharsets.UTF_8));
+                }
+                if ((props.getPassword() == null || props.getPassword().isBlank()) && pass != null) {
+                    props.setPassword(URLDecoder.decode(pass, StandardCharsets.UTF_8));
+                }
+            }
+            log.info("Normalized Render PostgreSQL URL to JDBC format for host '{}'", host);
+        } catch (Exception ex) {
+            log.warn("Could not normalize PostgreSQL URL: {}", ex.getMessage());
+        }
+    }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
