@@ -302,7 +302,7 @@ public class SecurityConfig {
         if (frontendOrigin != null) {
             origins.add(frontendOrigin);
         }
-        origins.add("https://laboratory-equipment-sharing-lilac.vercel.app");
+        origins.add("https://lab-resource-platform-frontend-54tx.onrender.com");
         origins.add("http://localhost:5173");
 
         configuration.setAllowedOriginPatterns(List.copyOf(origins));

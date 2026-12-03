@@ -18,6 +18,10 @@ function resolveBackendBaseUrl() {
 
 export const BACKEND_BASE_URL = resolveBackendBaseUrl();
 
+console.log("Production build:", import.meta.env.PROD);
+console.log("VITE_API_BASE_URL:", import.meta.env.VITE_API_BASE_URL);
+console.log("FINAL BACKEND URL:", BACKEND_BASE_URL);
+
 export function getGoogleOAuthUrl() {
     return `${BACKEND_BASE_URL}/oauth2/authorization/google`;
 }
