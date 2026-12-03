@@ -4,21 +4,16 @@ const DEPLOYED_BACKEND_URL = "https://lab-resource-platform-backend.onrender.com
 
 function resolveBackendBaseUrl() {
     const raw = (import.meta.env.VITE_API_BASE_URL || "").trim();
-    if (!raw) {
-        if (typeof window !== "undefined") {
-            const host = window.location.hostname;
-            if (host !== "localhost" && host !== "127.0.0.1") {
-                return DEPLOYED_BACKEND_URL;
-            }
-        }
-        return "http://localhost:8080";
-    }
-    try {
-        const parsed = new URL(raw);
-        return parsed.origin;
-    } catch {
+
+    if (raw) {
         return raw.replace(/\/+$/, "").replace(/\/(api|login)$/i, "");
     }
+
+    if (import.meta.env.PROD) {
+        return DEPLOYED_BACKEND_URL;
+    }
+
+    return "http://localhost:8080";
 }
 
 export const BACKEND_BASE_URL = resolveBackendBaseUrl();
