@@ -181,6 +181,10 @@ class NotificationEmailServiceTest {
         assertEquals("Booking Approved", params.get("subject"));
         assertEquals("99", params.get("booking_id"));
         assertEquals("APPROVED", params.get("booking_status"));
+        assertEquals("APPROVED", params.get("status"));
+        assertNotNull(params.get("booking_date"));
+        assertNotNull(params.get("start_time"));
+        assertNotNull(params.get("end_time"));
         assertEquals("Electron Microscope", params.get("equipment_name"));
         assertEquals("https://lab-frontend.onrender.com/dashboard/notifications", params.get("frontend_url"));
 

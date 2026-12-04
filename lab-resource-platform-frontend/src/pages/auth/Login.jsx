@@ -7,11 +7,18 @@ import { useToast } from "../../context/ToastContext";
 
 function ClerkGoogleButton({ disabled, onError }) {
   const { signIn, isLoaded: signInLoaded } = useSignIn();
-  const { isSignedIn } = useClerkAuth();
+  const { isSignedIn, signOut } = useClerkAuth();
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [starting, setStarting] = useState(false);
+
+  const startGoogleRedirect = () =>
+    signIn.authenticateWithRedirect({
+      strategy: "oauth_google",
+      redirectUrl: "/sso-callback",
+      redirectUrlComplete: "/oauth/callback",
+    });
 
   const handleGoogleSignIn = async () => {
     onError("");
@@ -23,6 +30,14 @@ function ClerkGoogleButton({ disabled, onError }) {
           toast.success("Welcome back! Signed in with Google successfully.");
           navigate("/dashboard", { replace: true });
           return;
+        }
+        // Clerk has an existing session that could not be verified with backend; clear it before re-authenticating
+        if (signOut) {
+          await signOut();
+        }
+      } catch {
+        if (signOut) {
+          await signOut().catch(() => {});
         }
       } finally {
         setStarting(false);
@@ -36,16 +51,31 @@ function ClerkGoogleButton({ disabled, onError }) {
 
     setStarting(true);
     try {
-      await signIn.authenticateWithRedirect({
-        strategy: "oauth_google",
-        redirectUrl: "/sso-callback",
-        redirectUrlComplete: "/oauth/callback",
-      });
+      await startGoogleRedirect();
     } catch (err) {
+      const code = err?.errors?.[0]?.code;
       const msg =
         err?.errors?.[0]?.longMessage ||
         err?.errors?.[0]?.message ||
         "Could not start Google sign-in via Clerk.";
+
+      if ((code === "session_exists" || msg.toLowerCase().includes("already signed in")) && signOut) {
+        try {
+          await signOut();
+          await startGoogleRedirect();
+          return;
+        } catch (retryErr) {
+          const retryMsg =
+            retryErr?.errors?.[0]?.longMessage ||
+            retryErr?.errors?.[0]?.message ||
+            "Could not start Google sign-in via Clerk.";
+          onError(retryMsg);
+          toast.error(retryMsg);
+          setStarting(false);
+          return;
+        }
+      }
+
       onError(msg);
       toast.error(msg);
       setStarting(false);

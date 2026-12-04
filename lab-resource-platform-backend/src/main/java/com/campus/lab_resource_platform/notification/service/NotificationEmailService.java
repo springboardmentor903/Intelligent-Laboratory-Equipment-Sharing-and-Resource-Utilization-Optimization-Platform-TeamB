@@ -1,6 +1,8 @@
 
 package com.campus.lab_resource_platform.notification.service;
 
+import com.campus.lab_resource_platform.booking.entity.Booking;
+import com.campus.lab_resource_platform.booking.repository.BookingRepository;
 import com.campus.lab_resource_platform.notification.entity.Notification;
 import com.campus.lab_resource_platform.notification.entity.NotificationDelivery;
 import com.campus.lab_resource_platform.notification.entity.NotificationDeliveryStatus;
@@ -8,12 +10,15 @@ import com.campus.lab_resource_platform.notification.repository.NotificationDeli
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -22,9 +27,15 @@ public class NotificationEmailService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationEmailService.class);
     private static final int MAX_ATTEMPTS = 2;
+    private static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
+    private static final DateTimeFormatter BOOKING_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
+    private static final DateTimeFormatter BOOKING_TIME_FORMATTER = DateTimeFormatter.ofPattern("hh:mm a");
 
     private final EmailJsService emailJsService;
     private final NotificationDeliveryRepository deliveryRepository;
+
+    @Autowired(required = false)
+    private BookingRepository bookingRepository;
 
     @Value("${app.frontend.base-url:http://localhost:5173}")
     private String frontendBaseUrl;
@@ -100,7 +111,11 @@ public class NotificationEmailService {
         params.put("message", "This is a test email verifying backend EmailJS integration.");
         params.put("booking_id", "");
         params.put("equipment_name", "");
+        params.put("booking_date", "");
+        params.put("start_time", "");
+        params.put("end_time", "");
         params.put("booking_status", "");
+        params.put("status", "");
         params.put("notification_type", "TEST_EMAIL");
         params.put("reference_type", "SYSTEM");
         params.put("reference_id", "");
@@ -132,6 +147,34 @@ public class NotificationEmailService {
         String bookingId = "BOOKING".equals(refType) ? refId : "";
         String bookingStatus = inferBookingStatus(notificationType);
         String equipmentName = extractEquipmentName(message);
+        String bookingDate = "";
+        String startTime = "";
+        String endTime = "";
+
+        if ("BOOKING".equals(refType) && notification.getReferenceId() != null && bookingRepository != null) {
+            try {
+                Booking booking = bookingRepository.findById(notification.getReferenceId()).orElse(null);
+                if (booking != null) {
+                    if (booking.getEquipment() != null && StringUtils.hasText(booking.getEquipment().getName())) {
+                        equipmentName = booking.getEquipment().getName().trim();
+                    }
+                    if (booking.getStartTime() != null) {
+                        bookingDate = BOOKING_DATE_FORMATTER.format(booking.getStartTime().atZone(IST_ZONE));
+                        startTime = BOOKING_TIME_FORMATTER.format(booking.getStartTime().atZone(IST_ZONE));
+                    }
+                    if (booking.getEndTime() != null) {
+                        endTime = BOOKING_TIME_FORMATTER.format(booking.getEndTime().atZone(IST_ZONE));
+                    }
+                    if (booking.getStatus() != null) {
+                        bookingStatus = booking.getStatus().name();
+                    }
+                }
+            } catch (Exception ex) {
+                log.debug("Could not enrich email template params from booking {}: {}",
+                        notification.getReferenceId(), ex.getMessage());
+            }
+        }
+
         String actionUrl = buildActionUrl(refType);
 
         Map<String, Object> params = new LinkedHashMap<>();
@@ -144,7 +187,11 @@ public class NotificationEmailService {
         params.put("message", message);
         params.put("booking_id", bookingId);
         params.put("equipment_name", equipmentName);
+        params.put("booking_date", bookingDate);
+        params.put("start_time", startTime);
+        params.put("end_time", endTime);
         params.put("booking_status", bookingStatus);
+        params.put("status", bookingStatus);
         params.put("notification_type", notificationType);
         params.put("reference_type", refType);
         params.put("reference_id", refId);
