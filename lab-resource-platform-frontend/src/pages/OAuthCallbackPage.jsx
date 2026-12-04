@@ -6,13 +6,17 @@ import { useToast } from "../context/ToastContext";
 export default function OAuthCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { refreshUser } = useAuth();
+  const { refreshUser, loading } = useAuth();
   const toast = useToast();
 
   const [message, setMessage] = useState("Completing Google sign-in...");
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (loading) {
+      return undefined;
+    }
+
     let cancelled = false;
 
     const completeLogin = async () => {
@@ -32,15 +36,6 @@ export default function OAuthCallbackPage() {
       }
 
       try {
-        const hashParams = new URLSearchParams(
-          window.location.hash.startsWith("#") ? window.location.hash.slice(1) : ""
-        );
-        const tokenFromCallback = hashParams.get("token") || searchParams.get("token");
-        if (tokenFromCallback) {
-          localStorage.setItem("token", tokenFromCallback);
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
-
         const user = await refreshUser();
 
         if (!cancelled) {
@@ -69,7 +64,7 @@ export default function OAuthCallbackPage() {
     return () => {
       cancelled = true;
     };
-  }, [navigate, refreshUser, searchParams, toast]);
+  }, [loading, navigate, refreshUser, searchParams, toast]);
 
   return (
     <main className="auth-page">

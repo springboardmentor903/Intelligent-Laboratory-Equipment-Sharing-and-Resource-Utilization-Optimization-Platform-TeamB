@@ -2,6 +2,7 @@ package com.campus.lab_resource_platform.auth.service;
 
 import com.campus.lab_resource_platform.auth.dto.LoginRequest;
 import com.campus.lab_resource_platform.auth.dto.RegisterRequest;
+import com.campus.lab_resource_platform.notification.service.NotificationService;
 import com.campus.lab_resource_platform.security.JwtService;
 import com.campus.lab_resource_platform.user.entity.User;
 import com.campus.lab_resource_platform.user.repository.UserRepository;
@@ -9,7 +10,9 @@ import com.campus.lab_resource_platform.user.service.TechnicianAccessRequestServ
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -33,6 +36,10 @@ public class AuthService {
 
     @Value("${app.frontend.base-url:http://localhost:5173}")
     private String frontendBaseUrl = "http://localhost:5173";
+
+    @Autowired(required = false)
+    @Lazy
+    private NotificationService notificationService;
 
     public AuthService(
             UserRepository userRepo,
@@ -85,6 +92,21 @@ public class AuthService {
         user.setActive(true);
 
         User savedUser = userRepo.save(user);
+
+        if (notificationService != null) {
+            try {
+                notificationService.createNotification(
+                        savedUser.getId(),
+                        "USER_REGISTERED",
+                        "Welcome to Lab Resource Platform",
+                        "Your account (" + savedUser.getEmail() + ") has been registered with role "
+                                + savedUser.getRole().name() + ".",
+                        "USER",
+                        savedUser.getId()
+                );
+            } catch (Exception ignored) {
+            }
+        }
 
         // If the applicant requested a privileged role, record a pending access request
         // for System Administrator review and approval.

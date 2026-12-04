@@ -21,7 +21,6 @@ import java.util.Set;
 public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
-    private final GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler;
 
     @Value("${app.cors.allowed-origins:https://laboratory-equipment-sharing-lilac.vercel.app,http://localhost:5173}")
     private String allowedOriginsConfig;
@@ -29,11 +28,8 @@ public class SecurityConfig {
     @Value("${app.frontend.base-url:http://localhost:5173}")
     private String frontendBaseUrl;
 
-    public SecurityConfig(
-            JwtFilter jwtFilter,
-            GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler) {
+    public SecurityConfig(JwtFilter jwtFilter) {
         this.jwtFilter = jwtFilter;
-        this.googleOAuth2SuccessHandler = googleOAuth2SuccessHandler;
     }
 
     @Bean
@@ -64,14 +60,10 @@ public class SecurityConfig {
                             response.getWriter().write("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Access denied: insufficient permissions.\"}");
                         })
                 )
-                // Google OAuth2 login
-                .oauth2Login(oauth2 -> oauth2
-                        .successHandler(googleOAuth2SuccessHandler))
-
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/index.html").permitAll()
 
-                        // Public authentication and OAuth2 endpoints
+                        // Public authentication endpoints
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(
                                 "/auth/login",
@@ -89,10 +81,6 @@ public class SecurityConfig {
                                 "/ws/utilization",
                                 "/ws/utilization/**",
                                 "/error"
-                        ).permitAll()
-                        .requestMatchers(
-                                "/oauth2/**",
-                                "/login/oauth2/**"
                         ).permitAll()
 
                         // All six roles can view equipment

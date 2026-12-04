@@ -47,6 +47,9 @@ public class User {
     @Column(name = "google_id", unique = true, length = 100)
     private String googleId;
 
+    @Column(name = "clerk_user_id", unique = true, length = 128)
+    private String clerkUserId;
+
     @Column(name = "email_verified", nullable = false)
     private boolean emailVerified = false;
 

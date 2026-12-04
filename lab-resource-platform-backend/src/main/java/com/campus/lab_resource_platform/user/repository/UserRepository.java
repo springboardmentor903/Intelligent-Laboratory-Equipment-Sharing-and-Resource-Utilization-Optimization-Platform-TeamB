@@ -14,6 +14,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByGoogleId(String googleId);
 
+    Optional<User> findByClerkUserId(String clerkUserId);
+
     Optional<User> findFirstByInstitutionIdAndRole(Long institutionId, User.Role role);
 
     Optional<User> findFirstByRole(User.Role role);

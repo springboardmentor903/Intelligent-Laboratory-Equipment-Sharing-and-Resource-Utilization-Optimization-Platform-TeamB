@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -56,6 +57,9 @@ public class AccessRequestWorkflowTest {
 
     @Autowired
     private BCryptPasswordEncoder encoder;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private User systemAdmin;
 
@@ -98,7 +102,7 @@ public class AccessRequestWorkflowTest {
     @DisplayName("Public registration with privileged role creates pending request and assigns RESEARCHER_STUDENT")
     void registrationWithPrivilegedRoleCreatesPendingRequest() {
         String testEmail = "dean_new@college.edu";
-        userRepository.findByEmail(testEmail).ifPresent(userRepository::delete);
+        deleteUserIfPresent(testEmail);
 
         RegisterRequest req = new RegisterRequest();
         req.setFullName("Dr. Dean");
@@ -128,7 +132,7 @@ public class AccessRequestWorkflowTest {
     @DisplayName("Submit institution onboarding and role access request as PENDING")
     void submitAccessRequestWorkflow() {
         String applicantEmail = "lablead@college.edu";
-        userRepository.findByEmail(applicantEmail).ifPresent(userRepository::delete);
+        deleteUserIfPresent(applicantEmail);
 
         TechnicianAccessRequestController.SubmitRequest submitReq =
                 new TechnicianAccessRequestController.SubmitRequest(
@@ -269,5 +273,17 @@ public class AccessRequestWorkflowTest {
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
         assertTrue(ex.getReason().contains("cannot approve their own"));
+    }
+
+    private void deleteUserIfPresent(String email) {
+        userRepository.findByEmail(email).ifPresent(user -> {
+            Long userId = user.getId();
+            jdbcTemplate.update(
+                    "DELETE FROM notification_deliveries WHERE notification_id IN (SELECT id FROM notifications WHERE recipient_id = ?)",
+                    userId);
+            jdbcTemplate.update("DELETE FROM notifications WHERE recipient_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM notification_preferences WHERE user_id = ?", userId);
+            userRepository.delete(user);
+        });
     }
 }

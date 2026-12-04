@@ -18,12 +18,10 @@ function resolveBackendBaseUrl() {
 
 export const BACKEND_BASE_URL = resolveBackendBaseUrl();
 
-console.log("Production build:", import.meta.env.PROD);
-console.log("VITE_API_BASE_URL:", import.meta.env.VITE_API_BASE_URL);
-console.log("FINAL BACKEND URL:", BACKEND_BASE_URL);
+let clerkTokenProvider = null;
 
-export function getGoogleOAuthUrl() {
-    return `${BACKEND_BASE_URL}/oauth2/authorization/google`;
+export function setClerkTokenProvider(provider) {
+    clerkTokenProvider = typeof provider === "function" ? provider : null;
 }
 
 export function getUtilizationWsUrl() {
@@ -40,12 +38,30 @@ const api = axios.create({
     withCredentials: true,
 });
 
-// Request Interceptor: Attach Authorization Bearer token from localStorage if available
+// Request Interceptor: Attach local JWT or active Clerk session Bearer token
 api.interceptors.request.use(
-    (config) => {
-        const token = localStorage.getItem("token");
-        if (token && token !== "null" && token !== "undefined" && token.trim() !== "" && !config.headers.Authorization) {
-            config.headers.Authorization = `Bearer ${token}`;
+    async (config) => {
+        const localToken = localStorage.getItem("token");
+        if (
+            localToken &&
+            localToken !== "null" &&
+            localToken !== "undefined" &&
+            localToken.trim() !== "" &&
+            !config.headers.Authorization
+        ) {
+            config.headers.Authorization = `Bearer ${localToken}`;
+            return config;
+        }
+
+        if (clerkTokenProvider && !config.headers.Authorization) {
+            try {
+                const clerkToken = await clerkTokenProvider();
+                if (clerkToken) {
+                    config.headers.Authorization = `Bearer ${clerkToken}`;
+                }
+            } catch {
+                // Allow unauthenticated request to proceed; backend will return 401
+            }
         }
         return config;
     },

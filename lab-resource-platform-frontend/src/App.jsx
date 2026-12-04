@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { AuthenticateWithRedirectCallback, useAuth as useClerkAuth } from "@clerk/clerk-react";
 import { AuthContext, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { SearchProvider } from "./context/SearchContext";
@@ -8,7 +9,7 @@ import { useToast } from "./context/ToastContext";
 import ReportsPage from "./pages/reports/ReportsPage";
 import ProtectedRoute from "./components/ProtectedRoute";
 import DashboardLayout from "./components/DashboardLayout";
-import api from "./services/api";
+import api, { setClerkTokenProvider } from "./services/api";
 import Login from "./pages/auth/Login";
 import Register from "./pages/auth/Register";
 import ForgotPassword from "./pages/auth/ForgotPassword";
@@ -64,9 +65,48 @@ import "./App.css";
 import "./components/dashboard/Dashboard.css";
 import TechnicianAccessRequest from "./pages/auth/TechnicianAccessRequest";
 
-function AuthProvider({ children }) {
+function ClerkAuthProvider({ children }) {
+  const { isLoaded, isSignedIn, getToken, signOut } = useClerkAuth();
+  return (
+    <BaseAuthProvider
+      clerkState={{ isLoaded, isSignedIn, getToken, signOut }}
+    >
+      {children}
+    </BaseAuthProvider>
+  );
+}
+
+function AuthProvider({ clerkEnabled, children }) {
+  if (clerkEnabled) {
+    return <ClerkAuthProvider>{children}</ClerkAuthProvider>;
+  }
+  return (
+    <BaseAuthProvider
+      clerkState={{
+        isLoaded: true,
+        isSignedIn: false,
+        getToken: null,
+        signOut: null,
+      }}
+    >
+      {children}
+    </BaseAuthProvider>
+  );
+}
+
+function BaseAuthProvider({ clerkState, children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const { isLoaded: clerkLoaded, isSignedIn: clerkSignedIn, getToken: getClerkToken, signOut: clerkSignOut } = clerkState;
+
+  useEffect(() => {
+    if (clerkLoaded && clerkSignedIn && getClerkToken) {
+      setClerkTokenProvider(() => getClerkToken());
+    } else {
+      setClerkTokenProvider(null);
+    }
+    return () => setClerkTokenProvider(null);
+  }, [clerkLoaded, clerkSignedIn, getClerkToken]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -80,26 +120,34 @@ function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (!clerkLoaded) {
+      return undefined;
+    }
+
     let ignore = false;
 
-    api
-      .get("/api/users/me")
-      .then((response) => {
+    const loadCurrentUser = async () => {
+      try {
+        if (clerkSignedIn && getClerkToken) {
+          setClerkTokenProvider(() => getClerkToken());
+        }
+        const response = await api.get("/api/users/me");
         if (!ignore) {
           setUser(response.data);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!ignore) {
           localStorage.removeItem("token");
           setUser(null);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ignore) {
           setLoading(false);
         }
-      });
+      }
+    };
+
+    loadCurrentUser();
 
     const handleUnauthorized = () => {
       setUser(null);
@@ -110,7 +158,7 @@ function AuthProvider({ children }) {
       ignore = true;
       window.removeEventListener("auth:unauthorized", handleUnauthorized);
     };
-  }, []);
+  }, [clerkLoaded, clerkSignedIn, getClerkToken]);
 
   async function login(credentials) {
     const response = await api.post("/api/auth/mylogin", credentials);
@@ -131,7 +179,15 @@ function AuthProvider({ children }) {
       console.error("Logout request failed:", error);
     } finally {
       localStorage.removeItem("token");
+      setClerkTokenProvider(null);
       setUser(null);
+      if (clerkSignedIn && clerkSignOut) {
+        try {
+          await clerkSignOut();
+        } catch (clerkErr) {
+          console.error("Clerk signOut failed:", clerkErr);
+        }
+      }
     }
   }
 
@@ -144,6 +200,8 @@ function AuthProvider({ children }) {
         register,
         logout,
         refreshUser,
+        clerkEnabled: Boolean(getClerkToken || clerkLoaded),
+        isClerkSignedIn: Boolean(clerkSignedIn),
         isAuthenticated: Boolean(user),
       }}
     >
@@ -211,11 +269,11 @@ function ForegroundNotificationListener() {
   return null;
 }
 
-function AppRoutes() {
+function AppRoutes({ clerkEnabled }) {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={<Login clerkEnabled={clerkEnabled} />} />
       <Route path="/register" element={<Register />} />
       <Route
         path="/technician-access-request"
@@ -780,6 +838,19 @@ function AppRoutes() {
       />
 
       <Route
+        path="/sso-callback"
+        element={
+          clerkEnabled ? (
+            <AuthenticateWithRedirectCallback
+              signInForceRedirectUrl="/oauth/callback"
+              signUpForceRedirectUrl="/oauth/callback"
+            />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+      <Route
         path="/oauth/callback"
         element={<OAuthCallbackPage />}
       />
@@ -793,13 +864,13 @@ function AppRoutes() {
   );
 }
 
-export default function App() {
+export default function App({ clerkEnabled = false }) {
   return (
-    <AuthProvider>
+    <AuthProvider clerkEnabled={clerkEnabled}>
       <ToastProvider>
         <SearchProvider>
           <ForegroundNotificationListener />
-          <AppRoutes />
+          <AppRoutes clerkEnabled={clerkEnabled} />
         </SearchProvider>
       </ToastProvider>
     </AuthProvider>

@@ -273,6 +273,15 @@ public class WorkOrderService {
                 .build();
         serviceLogRepository.save(log);
 
+        notifySafely(
+                technician.getId(),
+                "WORK_ORDER_ASSIGNED",
+                "Work Order Assigned",
+                "Work order " + saved.getWorkOrderNumber() + " for equipment "
+                        + saved.getEquipment().getName() + " has been assigned to you.",
+                saved.getId()
+        );
+
         return WorkOrderResponse.fromEntity(saved);
     }
 
@@ -416,6 +425,12 @@ public class WorkOrderService {
                 .build();
         serviceLogRepository.save(log);
 
+        notifyMaintenanceRequester(
+                saved,
+                "Work order " + saved.getWorkOrderNumber() + " for equipment "
+                        + equipment.getName() + " is now IN_PROGRESS."
+        );
+
         return WorkOrderResponse.fromEntity(saved);
     }
 
@@ -550,6 +565,12 @@ public class WorkOrderService {
                 .build();
         serviceLogRepository.save(log);
 
+        notifyMaintenanceRequester(
+                saved,
+                "Work order " + saved.getWorkOrderNumber() + " for equipment "
+                        + equipment.getName() + " has been COMPLETED."
+        );
+
         return WorkOrderResponse.fromEntity(saved);
     }
 
@@ -610,6 +631,12 @@ public class WorkOrderService {
                 .timestamp(now)
                 .build();
         serviceLogRepository.save(log);
+
+        notifyMaintenanceRequester(
+                saved,
+                "Work order " + saved.getWorkOrderNumber() + " for equipment "
+                        + saved.getEquipment().getName() + " was CANCELLED."
+        );
 
         return WorkOrderResponse.fromEntity(saved);
     }
@@ -677,6 +704,18 @@ public class WorkOrderService {
                     eTime,
                     "Equipment under maintenance"
             ));
+
+            if (booking.getUser() != null) {
+                notifySafely(
+                        booking.getUser().getId(),
+                        "BOOKING_CANCELLED",
+                        "Booking Cancelled for Maintenance",
+                        "Your booking for equipment " + workOrder.getEquipment().getName()
+                                + " was cancelled due to scheduled maintenance (" + workOrder.getWorkOrderNumber() + ").",
+                        booking.getId(),
+                        "BOOKING"
+                );
+            }
         }
     }
 
@@ -773,6 +812,40 @@ public class WorkOrderService {
             return;
         }
         throw new ForbiddenException("Insufficient permissions to access work orders");
+    }
+
+    private void notifyMaintenanceRequester(WorkOrder workOrder, String message) {
+        if (workOrder.getMaintenanceRequest() != null && workOrder.getMaintenanceRequest().getRequester() != null) {
+            notifySafely(
+                    workOrder.getMaintenanceRequest().getRequester().getId(),
+                    "MAINTENANCE_STATUS_UPDATED",
+                    "Maintenance Status Updated",
+                    message,
+                    workOrder.getId(),
+                    "WORK_ORDER"
+            );
+        }
+    }
+
+    private void notifySafely(Long recipientId, String type, String title, String message, Long refId) {
+        notifySafely(recipientId, type, title, message, refId, "WORK_ORDER");
+    }
+
+    private void notifySafely(Long recipientId, String type, String title, String message, Long refId, String refType) {
+        if (notificationService == null || recipientId == null) {
+            return;
+        }
+        try {
+            notificationService.createNotification(
+                    recipientId,
+                    type,
+                    title,
+                    message,
+                    refType,
+                    refId
+            );
+        } catch (Exception ignored) {
+        }
     }
 
     private User getUserByEmail(String email) {

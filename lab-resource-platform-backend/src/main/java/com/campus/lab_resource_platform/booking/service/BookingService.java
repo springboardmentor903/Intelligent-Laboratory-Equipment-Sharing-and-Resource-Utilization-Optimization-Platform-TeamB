@@ -123,6 +123,19 @@ public class BookingService {
         Booking saved = bookingRepository.save(booking);
         recordHistory(saved, null, status, user,
                 status == BookingStatus.PENDING_APPROVAL ? "Booking created, pending approval" : "Booking created");
+        if (notificationService != null) {
+            try {
+                notificationService.createNotification(
+                        user.getId(),
+                        "BOOKING_CREATED",
+                        "Booking Request Submitted",
+                        "Your booking request for equipment " + equipment.getName()
+                                + " has been submitted (status: PENDING_APPROVAL).",
+                        "BOOKING",
+                        saved.getId()
+                );
+            } catch (Exception ignored) {}
+        }
         return toResponse(saved);
     }
 
@@ -199,6 +212,20 @@ public class BookingService {
             recordHistory(saved, null, status, user,
                     "Recurring booking session #" + (i + 1) + " created");
             successful.add(toResponse(saved));
+        }
+
+        if (notificationService != null && !successful.isEmpty()) {
+            try {
+                notificationService.createNotification(
+                        user.getId(),
+                        "BOOKING_CREATED",
+                        "Recurring Booking Request Submitted",
+                        "Your recurring booking series (" + successful.size() + " session(s)) for equipment "
+                                + equipment.getName() + " has been submitted (status: PENDING_APPROVAL).",
+                        "BOOKING",
+                        successful.get(0).getId()
+                );
+            } catch (Exception ignored) {}
         }
 
         return RecurringBookingResponse.builder()

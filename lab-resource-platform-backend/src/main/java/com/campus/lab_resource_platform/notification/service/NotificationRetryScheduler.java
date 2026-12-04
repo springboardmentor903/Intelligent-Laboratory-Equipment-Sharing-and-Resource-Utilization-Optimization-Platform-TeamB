@@ -47,7 +47,7 @@ public class NotificationRetryScheduler {
 
         for (NotificationDelivery delivery : failedDeliveries) {
             try {
-                if (delivery.getAttemptCount() >= 3) {
+                if (delivery.getAttemptCount() >= 2) {
                     continue;
                 }
 

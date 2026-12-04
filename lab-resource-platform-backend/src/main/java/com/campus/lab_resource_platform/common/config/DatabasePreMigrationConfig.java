@@ -79,6 +79,13 @@ public class DatabasePreMigrationConfig implements BeanPostProcessor {
             try (Connection conn = dataSource.getConnection();
                  Statement stmt = conn.createStatement()) {
 
+                // 0. Ensure users table has clerk_user_id column for Clerk authentication mapping
+                try {
+                    stmt.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS clerk_user_id varchar(128)");
+                } catch (Exception e) {
+                    log.debug("Notice on users table migration: {}", e.getMessage());
+                }
+
                 // 1. Ensure bookings columns exist with defaults and backfill existing nulls
                 try {
                     stmt.execute("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_external boolean DEFAULT false");
