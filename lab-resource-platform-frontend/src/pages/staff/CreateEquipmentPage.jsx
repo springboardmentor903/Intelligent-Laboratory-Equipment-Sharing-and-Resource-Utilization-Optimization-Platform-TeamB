@@ -17,13 +17,16 @@ export default function CreateEquipmentPage() {
     "LAB_TECHNICIAN",
   ].includes(user?.role);
 
+  const userCollegeId = user?.collegeId || user?.institutionId;
+  const isCollegeLocked = user?.role !== "SYSTEM_ADMINISTRATOR" && Boolean(userCollegeId);
+
   const [colleges, setColleges] = useState([]);
   const [loadingColleges, setLoadingColleges] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
-    collegeId: user?.collegeId ? String(user.collegeId) : "",
+    collegeId: userCollegeId ? String(userCollegeId) : "",
     category: "",
     model: "",
     manufacturer: "",
@@ -41,8 +44,13 @@ export default function CreateEquipmentPage() {
       .then((res) => {
         const list = res.data || [];
         setColleges(list);
-        if (list.length > 0) {
-          const matched = list.find((c) => String(c.id) === String(user?.collegeId));
+        if (isCollegeLocked) {
+          setFormData((prev) => ({
+            ...prev,
+            collegeId: String(userCollegeId),
+          }));
+        } else if (list.length > 0) {
+          const matched = list.find((c) => String(c.id) === String(userCollegeId));
           setFormData((prev) => ({
             ...prev,
             collegeId: prev.collegeId || (matched ? String(matched.id) : String(list[0].id)),
@@ -51,7 +59,7 @@ export default function CreateEquipmentPage() {
       })
       .catch(() => toast.error("Could not load colleges list."))
       .finally(() => setLoadingColleges(false));
-  }, [user?.collegeId, toast]);
+  }, [userCollegeId, isCollegeLocked, toast]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -60,7 +68,7 @@ export default function CreateEquipmentPage() {
       return;
     }
 
-    const targetCollegeId = formData.collegeId || user?.collegeId;
+    const targetCollegeId = isCollegeLocked ? userCollegeId : (formData.collegeId || userCollegeId);
     if (!targetCollegeId) {
       toast.error("Please assign a college / institution.");
       return;
@@ -142,26 +150,58 @@ export default function CreateEquipmentPage() {
                 <label htmlFor="eq-college" className="booking-label">
                   Assigned College / Institution <span className="booking-required">*</span>
                 </label>
-                <select
-                  id="eq-college"
-                  required
-                  className="booking-input"
-                  value={formData.collegeId}
-                  onChange={(e) => setFormData({ ...formData, collegeId: e.target.value })}
-                  disabled={loadingColleges}
-                  style={{ fontWeight: 600, color: "#1e293b" }}
-                >
-                  <option value="">Select College</option>
-                  {colleges.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.code || "COL"})
-                      {String(c.id) === String(user?.collegeId) ? " — (Your College)" : ""}
-                    </option>
-                  ))}
-                </select>
-                <span style={{ fontSize: "0.78rem", color: "#64748b", marginTop: "4px", display: "block" }}>
-                  Select your college or a partner college to catalog this equipment.
-                </span>
+                {isCollegeLocked ? (
+                  <>
+                    {(() => {
+                      const matchedCollege = colleges.find((c) => String(c.id) === String(userCollegeId));
+                      const displayValue = matchedCollege
+                        ? `${matchedCollege.name} (${matchedCollege.code || "COL"})`
+                        : (user?.collegeName || `College #${userCollegeId}`);
+                      return (
+                        <input
+                          id="eq-college"
+                          type="text"
+                          readOnly
+                          disabled
+                          className="booking-input"
+                          value={loadingColleges && !matchedCollege && !user?.collegeName ? "Loading college..." : displayValue}
+                          style={{
+                            fontWeight: 600,
+                            color: "#1e293b",
+                            backgroundColor: "#f8fafc",
+                            cursor: "not-allowed",
+                          }}
+                        />
+                      );
+                    })()}
+                    <span style={{ fontSize: "0.78rem", color: "#64748b", marginTop: "4px", display: "block" }}>
+                      Fixed to your assigned college based on your account role.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <select
+                      id="eq-college"
+                      required
+                      className="booking-input"
+                      value={formData.collegeId}
+                      onChange={(e) => setFormData({ ...formData, collegeId: e.target.value })}
+                      disabled={loadingColleges}
+                      style={{ fontWeight: 600, color: "#1e293b" }}
+                    >
+                      <option value="">Select College</option>
+                      {colleges.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.code || "COL"})
+                          {String(c.id) === String(userCollegeId) ? " — (Your College)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <span style={{ fontSize: "0.78rem", color: "#64748b", marginTop: "4px", display: "block" }}>
+                      Select your college or a partner college to catalog this equipment.
+                    </span>
+                  </>
+                )}
               </div>
 
               <div className="booking-field">
