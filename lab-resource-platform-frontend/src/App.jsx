@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { AuthenticateWithRedirectCallback, useAuth as useClerkAuth } from "@clerk/clerk-react";
+import { AuthenticateWithRedirectCallback, useAuth as useClerkAuth } from "@clerk/react";
 import { AuthContext, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { SearchProvider } from "./context/SearchContext";
